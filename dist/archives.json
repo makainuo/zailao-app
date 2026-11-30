@@ -39,12 +39,12 @@
    "id": "urogenital",
    "title": "泌尿系统",
    "subtitle": "期末整合复习 · 13 章",
-   "version": "1.0.3",
+   "version": "1.0.4",
    "accent": "#0f6b7a",
-   "notes": "30 名解 · 11 简答 · 2 病例（含变式）· 165 题 · 男科中英 4 道",
-   "size": 97039,
+   "notes": "30 名解 · 12 简答 · 2 病例（含变式）· 169 题 · CKD 重点",
+   "size": 100929,
    "updatedAt": "2026-11-30",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/urogenital-1.0.3.zip"
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/urogenital-1.0.4.zip"
   }
  ]
 }
