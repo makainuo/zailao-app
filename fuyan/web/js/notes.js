@@ -1,5 +1,5 @@
 /* 再捞我一下 · 批注管理（另一处删除入口） */
-import { state, $, esc, toast, openModal, closeModal, confirmDialog, fmtDate, timeAgo } from './core.js';
+import { state, $, esc, toast, closeModal, confirmDialog, timeAgo, mdLite } from './core.js';
 import { api } from './api.js';
 import { App } from './app.js';
 import { refreshHighlights, openNoteView } from './reader.js';
@@ -90,14 +90,17 @@ function drawList(id) {
   box.innerHTML = list.map((n) => {
     const ai = n.ai && n.ai.messages ? n.ai.messages : [];
     const aiPreview = ai.length
-      ? ai.map((m) => `<div style="margin-top:6px"><b class="muted small">${m.role === 'user' ? '问' : '答'}</b> ${esc(String(m.content).slice(0, 300))}${String(m.content).length > 300 ? '…' : ''}</div>`).join('')
+      ? ai.slice(-2).map((m) => `<div class="md-msg">
+          <span class="md-tag ${m.role === 'user' ? 'q' : 'a'}">${m.role === 'user' ? '问' : '答'}</span>
+          <div class="md">${mdLite(String(m.content).slice(0, 600))}${String(m.content).length > 600 ? '…' : ''}</div>
+        </div>`).join('')
       : '';
     return `<div class="note-item ${n.kind === 'ai' ? 'ai' : ''} ${n._orphan ? 'orphan' : ''}" data-id="${esc(n.id)}">
       <div class="bar"></div>
       <div class="body">
         <div class="quote">${esc((n.quote || '').slice(0, 220))}${(n.quote || '').length > 220 ? '…' : ''}</div>
-        ${n.note ? `<div class="content">${esc(n.note)}</div>` : ''}
-        ${aiPreview ? `<div class="content">${aiPreview}</div>` : ''}
+        ${n.note ? `<div class="content md">${mdLite(n.note)}</div>` : ''}
+        ${aiPreview ? `<div class="content ai-preview">${aiPreview}</div>` : ''}
         <div class="foot">
           <span class="tag ${n.kind === 'ai' ? 'warn' : ''}">${n.kind === 'ai' ? 'AI 问答' : '我的批注'}</span>
           ${n._orphan ? '<span class="tag bad">原文已变，位置失效</span>' : ''}

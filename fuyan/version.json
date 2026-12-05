@@ -1,8 +1,8 @@
 {
-  "version": "0.2.0",
-  "update": 11,
-  "notes": "B 主题 UI 重构：冷中性配色、首页侧栏与继续学习、本地/在线存档两列与折叠卡片、按学科配色、暗色按钮修复；旧存档统一 B 渲染层",
-  "url": "https://github.com/makainuo/zailao-app/releases/download/v0.2.0/zailao-v0.2.0.zip",
+  "version": "0.3.0",
+  "update": 13,
+  "notes": "Windows 版同步 macOS 0.3.0：刷题快速/正常/多选语义、重设与错题持久化、阅读位置恢复、选区气泡稳定性；Windows 使用 Edge 应用窗口 + 便携 Node。",
+  "url": "https://github.com/makainuo/zailao-app/releases/download/v0.3.0/zailao-v0.3.0.zip",
   "capabilities": [
     "lesson-navigation",
     "in-app-updates"

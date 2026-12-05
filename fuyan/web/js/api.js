@@ -1,7 +1,10 @@
 /* 再捞我一下 · 接口封装（全部同源） */
 
+// 服务端要求写操作带这个自定义头：跨站页面无法伪造（会先触发 CORS 预检而被挡）
+const CLIENT = '1';
+
 async function req(method, url, body) {
-  const opt = { method, headers: {} };
+  const opt = { method, headers: { 'X-Fuyan-Client': CLIENT } };
   if (body !== undefined) {
     opt.headers['Content-Type'] = 'application/json';
     opt.body = JSON.stringify(body);
@@ -10,6 +13,8 @@ async function req(method, url, body) {
   let data = null;
   try { data = await res.json(); } catch (_) {}
   if (!res.ok || (data && data.ok === false)) {
+    // 用户取消系统文件对话框不是错误
+    if (data && data.canceled) return data;
     const msg = (data && data.error) || `请求失败 (${res.status})`;
     const err = new Error(msg);
     err.data = data;
@@ -31,9 +36,7 @@ export const api = {
   importUrl: (url) => req('POST', '/api/archives/import-url', { url }),
   convertPick: () => req('POST', '/api/convert/pick', {}),
   catalog: () => req('GET', '/api/archives/catalog'),
-  publishArchive: (id) => req('POST', `/api/archives/${encodeURIComponent(id)}/publish`),
   exportArchive: (id) => req('POST', `/api/archives/${encodeURIComponent(id)}/export`),
-  checkArchiveUpdate: (id) => req('POST', `/api/archives/${encodeURIComponent(id)}/check-update`),
   getNotes: (id) => req('GET', `/api/archives/${encodeURIComponent(id)}/notes`),
   putNotes: (id, items) => req('PUT', `/api/archives/${encodeURIComponent(id)}/notes`, { items }),
   getAiThreads: (id) => req('GET', `/api/archives/${encodeURIComponent(id)}/ai-threads`),
@@ -41,9 +44,12 @@ export const api = {
   getProgress: (id) => req('GET', `/api/archives/${encodeURIComponent(id)}/progress`),
   putProgress: (id, patch) => req('PUT', `/api/archives/${encodeURIComponent(id)}/progress`, patch),
   resetProgress: (id, what) => req('POST', `/api/archives/${encodeURIComponent(id)}/reset`, { what }),
-  quarkStatus: () => req('GET', '/api/quark/status'),
-  quarkList: () => req('GET', '/api/quark/list'),
-  quarkPull: (file) => req('POST', '/api/quark/pull', file),
+  clientLog: (event, data) => req('POST', '/api/client-log', { event, data }),
+  dataInfo: () => req('GET', '/api/data/info'),
+  dataBackups: () => req('GET', '/api/data/backups'),
+  backupNow: () => req('POST', '/api/data/backup', {}),
+  restoreBackup: (name) => req('POST', '/api/data/restore', { name }),
+  cleanupConverted: () => req('POST', '/api/data/cleanup', { what: 'converted' }),
   aiTest: () => req('POST', '/api/ai/test'),
   appUpdate: () => req('GET', '/api/app/update'),
   appUpdateStatus: () => req('GET', '/api/app/update/status'),
@@ -58,7 +64,7 @@ export const api = {
 export async function aiChat({ archiveId, sectionTitle, quote, mode, messages }, { onDelta, signal } = {}) {
   const res = await fetch('/api/ai/chat', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Fuyan-Client': CLIENT },
     body: JSON.stringify({ archiveId, sectionTitle, quote, mode, messages }),
     signal,
   });

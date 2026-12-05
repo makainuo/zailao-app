@@ -5,7 +5,7 @@
  * 2) 每次提问都带上这条批注里之前的全部消息，上下文不断；
  * 3) 对话写进 data 目录（不在程序目录里），关掉软件、换新版本都还在。
  */
-import { state, $, esc, toast, openModal, closeModal, fmtDate } from './core.js';
+import { state, $, esc, toast, openModal, closeModal, fmtDate, mdLite } from './core.js';
 import { aiChat, api } from './api.js';
 
 let session = null; // { quote, anchor, sectionTitle, mode, noteId, threadId, messages, loadingThread }
@@ -105,7 +105,9 @@ export async function mergeDuplicateAiNotes() {
   }
   if (removed) {
     try {
-      await api.putNotes(state.archiveId, state.notes);
+      // 与 reader.cleanNotes 一致：不要把内部字段（_orphan/_relocated）写进磁盘
+      const clean = (state.notes || []).map(({ _orphan, _relocated, ...rest }) => rest);
+      await api.putNotes(state.archiveId, clean);
       toast(`已把重复的 AI 批注合并成 ${groups.size} 条`, 'ok');
     } catch (_) {}
   }
@@ -118,11 +120,7 @@ function scrollBottom() {
 }
 
 function rich(text) {
-  const s = esc(text || '');
-  return s
-    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-    .replace(/^###?\s+(.+)$/gm, '<b>$1</b>')
-    .replace(/^\s*[-•]\s+/gm, '· ');
+  return mdLite(text);
 }
 
 function renderMessages() {
@@ -236,7 +234,9 @@ function upsertNote() {
   note.updatedAt = now;
   session.noteId = note.id;
   import('./reader.js').then(({ persistNotes }) => persistNotes().catch(() => {}));
-  import('./app.js').then(({ updateNoteCount }) => updateNoteCount());
+  // 不要动态 import('./app.js')：app.js 是以 ?v=N 加载的，换 URL 会把整个模块再执行一遍（boot 跑两次）
+  const app = window.__fuyanApp;
+  if (app && app.updateNoteCount) app.updateNoteCount();
   return note;
 }
 
@@ -440,7 +440,10 @@ export async function openHistory() {
   $('#drawer-title').textContent = '对话记录';
 }
 
+let drawerBound = false;
 export function bindDrawer() {
+  if (drawerBound) return;   // 每次进阅读器都会调用，静态 DOM 的监听只能绑一次
+  drawerBound = true;
   $('#drawer-close').onclick = closeDrawer;
   $('#mask').onclick = closeDrawer;
   $('#drawer-send').onclick = () => {

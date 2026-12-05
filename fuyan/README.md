@@ -1,4 +1,4 @@
-# 再捞我一下 · Windows
+# 再捞我一下 · Windows 0.3.0
 
 > 一个「外壳 + 存档」式的复习软件：软件负责阅读、检索、刷题、批注、问 AI；**存档**承载一门课的内容与题库。
 > 换课 = 换存档，不用改代码。
@@ -12,7 +12,7 @@
 |---|---|
 | 主仓库（优先更新） | https://github.com/makainuo/zailao-app/tree/master/fuyan |
 | 上游（同步 / PR） | https://github.com/Cheakerion/shauti-app/tree/master/fuyan |
-| 软件下载 | [GitHub Releases](https://github.com/makainuo/zailao-app/releases/latest) |
+| 软件下载 | [GitHub Releases v0.3.0](https://github.com/makainuo/zailao-app/releases/tag/v0.3.0) |
 | 在线存档清单 | `https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/archives.json` |
 | 更新源 | 仓库 `makainuo/zailao-app` · 分支 `master` · 路径 `fuyan/` |
 
@@ -60,15 +60,19 @@ node server.js --port 5300     # 指定端口
 | **书签** | 阅读页右上角「🔖 书签」在当前位置加书签；左侧进度栏出现圆点，左键跳转、右键删除，数量不限 |
 | **全站搜索** | `Ctrl+K`：章节 / 小标题 / 题目 / 批注一起搜，点结果直达对应文段（不是章节开头） |
 | **刷题** | 顺序/随机 · 快速/正常/背题 · 全部/未做/做错/已做/收藏 · 专题/标签筛选 · 模拟卷 30 题 · 题号面板 · 断点续刷 · 完成页 |
-| **批注** | 选中文字 → 「批注 / 问 DeepSeek / 站内查」；长按（0.6 秒）自动选中整句；批注永远贴在原文位置；管理页统一查看/定位/删除；正文里点高亮也能看/改/删；**同一段文字只有一条批注**，再编辑就是改这一条 |
+| **批注** | 鼠标拖选/双击选词 → 「批注 / 问 DeepSeek / 站内查」；长按选句只给触摸/手写笔，鼠标拖选不再被抢；气泡跟随滚动、贴边自动翻转；批注永远贴在原文位置；管理页统一查看/定位/删除；正文里点高亮也能看/改/删；**同一段文字只有一条批注**，再编辑就是改这一条 |
 | **问 DeepSeek** | 选区提问直接解释这个概念（不再套考试语境），流式回答自动存成批注；**同一个词再点开就是原来的对话，追问接在后面**；抽屉右上角「记录」能看到全部历史对话，关掉软件也在 |
-| **夸克网盘（作者通道）** | 只有作者本机可用：列出「dsh传输」→ 下载导入；存档可一键「发布到网盘」，同名新包顶替、旧包自动移进「旧测试」 |
 | **GitHub 在线存档** | 设置里填 `archives.json` 地址，存档库直接列出作者发布的存档，点一下下载导入 |
 | **AI 门禁** | 没配 DeepSeek Key 时，点「问 AI」会弹引导（DeepSeek 官方没有扫码登录，只能填 Key） |
-| **软件更新** | 设置里填 GitHub 仓库（owner/repo），启动时自动比对 `version.json`；有新版本顶栏出现「⬆ vX」 |
-| **软件更新** | 设置页可检查（发布仓库前先留空） |
+| **软件更新** | 设置里填 GitHub 仓库（owner/repo），启动时自动比对 `version.json`；Windows 便携版可下载并重启更新 |
 
-刷题语义对齐好友的 Kotlin 版：**错题曾经错就一直算错**、做对不移除；「重做做错」保留记录只重置进度；会话按「存档 × 题型」独立存，杀进程重进还在。
+刷题语义（0.3.0）：
+
+- **快速（点即判）**：单选/判断点选项立即判，但**不再自动跳下一题**；手动点「下一题 →」。
+- **正常（先选再提交）**：点选项只是选中，选项还能改；点「提交答案」才判对错、出解析。
+- **多选题**：两种模式都要选完再提交，不会再点第一个选项就出答案。
+- **错题**：答错就进「做错」列表，做对不移除；「重做做错」保留记录只重置进度；「重设」可勾选同时清空本题型错题标记；「清除」真正写盘。
+- 会话按「存档 × 题型」独立存，杀进程重进还在。
 
 ---
 
@@ -92,6 +96,14 @@ node server.js --port 5300     # 指定端口
 点击「选择文件」导入后，展板会按题型显示。点击题目可展开答案，也可以从存档库进入刷题。有人或 AI 从课件整理考点时，可以直接交付这个 JSON，前端排版由软件负责。模板见 [JSON 模板](web/content/review-template.json)。
 
 
+## 二点五、Windows 版结构
+
+- **共享核心**：`server.js`、`lib/`、`web/` 与 macOS 版保持一致；零 npm 依赖，只用 Node 自带模块。
+- **Windows 外壳**：`启动再捞我一下.vbs` → `tools/launch.ps1` → 便携 Node 起本地服务 → 用 Edge「应用窗口」打开界面（无地址栏，像独立软件）。
+- **平台桥**：`lib/winps.js` 在 Windows 用 `lib/winps-win32.js`（PowerShell 文件对话框 / zip / 更新），macOS 用 `lib/winps-darwin.js`（osascript / ditto）。
+- **运行环境**：发布包带 `runtime\node\node.exe`；源码启动时 `tools/ensure-node.ps1` 会按 x64/ARM64 自动下载。
+- **数据**：`%APPDATA%\fuyan`，升级只替换程序目录，不碰存档/批注/进度。
+
 ## 三、目录
 
 ```
@@ -100,7 +112,7 @@ fuyan/
 ├─ 启动再捞我一下.bat            # 排错用：带控制台
 ├─ assets/icon.ico         # 应用图标（tools/make_icon.py 生成）
 ├─ server.js               # HTTP 服务 + API
-├─ lib/                    # store / archive / ai / quark / update / winps
+├─ lib/                    # store / archive / ai / backup / update / winps-* / docconvert
 ├─ web/                    # 前端（原生 ES modules，无构建）
 │  ├─ index.html  css/app.css
 │  ├─ js/                  # app/library/reader/quiz/notes/search/settings/ai/e2e
@@ -109,7 +121,6 @@ fuyan/
 │  ├─ build_archive.py     # 复习站 HTML → 存档
 │  ├─ make-catalog.mjs     # 生成 GitHub 在线存档清单 archives.json
 │  ├─ make_icon.py         # 生成应用图标
-│  ├─ quark-cleanup.mjs    # 网盘作者通道清理
 │  ├─ e2e.mjs              # 无头 Edge 端到端测试
 │  └─ ps/*.ps1             # 系统对话框 / zip 压缩解压
 └─ docs/                   # 架构、存档格式、发布与分发、待办
@@ -143,28 +154,18 @@ fuyan/
 ## 五、账号与密钥
 
 - **DeepSeek**：默认读取本机 `~/.dsh/.credentials.yaml` 里的 `DEEPSEEK_API_KEY`（当前账号扣费）；也可以在「设置」里填自己的 Key。Key 只在本地服务端使用，前端拿不到。
-- **夸克网盘**：复用本机已有的 WSL + 官方 `quark-drive.cjs` 授权链路，固定目录 `dsh传输`。没装 WSL/没授权时，网盘入口会提示，可改用本地导入。
 
 ---
 
 ## 六、自测
 
-```powershell
-node tools/e2e.mjs reader      # 阅读 + 选区批注 + 持久化 + 删除
-node tools/e2e.mjs quiz        # 开始刷题 / 答题 / 题号面板 / 键盘
-node tools/e2e.mjs done        # 完成页 / 再来一轮
-node tools/e2e.mjs digestive   # 消化站：翻转卡 / 折叠 / 筛选 / 跳转
-node tools/e2e.mjs search      # Ctrl+K 搜索
-node tools/e2e.mjs ai          # 选区 → DeepSeek 流式回答 → 存批注（会消耗 token）
-node tools/e2e.mjs settings    # 设置页 + DeepSeek 连通性
-node tools/e2e.mjs library     # 存档库 + 网盘更新徽标
-node tools/e2e.mjs longpress   # 鼠标长按选中整句
+Windows 版与 macOS 共享 `web/` 里的同一套 `?e2e=` 页面内场景（`reader`、`quiz`、`quizmodes`、`bookmark`、`reader` 等）。在 Edge/Chromium 里打开：
+
+```text
+http://127.0.0.1:5279/?e2e=quizmodes
 ```
 
-需要先 `node server.js --no-open` 起服务。加 `--screenshot out.png` 可以把结束时的界面截下来。
-
-> ⚠️ 自测会读写真实数据：`quiz` / `done` 会重置「传染病学」存档的做题记录，`reader` 会临时建一条批注再删掉。
-> 日常使用时别跑；或者先备份 `data\user\`。
+页面底部会输出逐项结果。Windows 外壳相关（VBS 启动、Edge 应用窗口、PowerShell 文件对话框、便携 Node）需要在 Windows 实机/虚拟机上手动验证；不要用 `/tmp` 或测试包覆盖真实 `%APPDATA%\fuyan` 数据。
 
 ---
 

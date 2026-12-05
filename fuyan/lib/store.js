@@ -9,6 +9,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 
 const APP_ROOT = path.resolve(__dirname, '..');
 const LEGACY_DIR = path.join(APP_ROOT, 'data');
@@ -42,8 +43,9 @@ const ARCHIVE_DIR = path.join(DATA_DIR, 'archives');
 const USER_DIR = path.join(DATA_DIR, 'user');
 const EXPORT_DIR = path.join(DATA_DIR, 'exports');
 const TMP_DIR = path.join(DATA_DIR, 'tmp');
+const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 
-for (const d of [DATA_DIR, ARCHIVE_DIR, USER_DIR, EXPORT_DIR, TMP_DIR]) {
+for (const d of [DATA_DIR, ARCHIVE_DIR, USER_DIR, EXPORT_DIR, TMP_DIR, BACKUP_DIR]) {
   fs.mkdirSync(d, { recursive: true });
 }
 
@@ -59,7 +61,6 @@ const DEFAULT_CONFIG = {
     stream: true,
   },
   ui: { theme: 'auto', fontSize: 1 },
-  quark: { enabled: true, transferDir: 'dsh传输', fid: '2f531a19c88c42f1a65179c793b87f81' },
   archives: { catalogUrl: '' },
   update: { repo: '', branch: 'main', path: '', manifestUrl: '' },
 };
@@ -67,11 +68,13 @@ const DEFAULT_CONFIG = {
 function nowISO() {
   const d = new Date();
   const pad = (n) => String(n).padStart(2, '0');
-  const off = -d.getTimezoneOffset() / 60;
+  // getTimezoneOffset 是「UTC - 本地」的分钟数，取反才是东正西负
+  const off = -d.getTimezoneOffset();
   const sign = off >= 0 ? '+' : '-';
+  const abs = Math.abs(off);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(
     d.getMinutes()
-  )}:${pad(d.getSeconds())}${sign}${pad(Math.abs(off))}:00`;
+  )}:${pad(d.getSeconds())}${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
 }
 
 function deepMerge(base, patch) {
@@ -102,11 +105,34 @@ async function readJSON(file, fallback) {
   }
 }
 
+// 同一文件的并发写按顺序排队，避免共用临时文件互相截断
+const writeQueues = new Map();
+function queueByFile(file, fn) {
+  const prev = writeQueues.get(file) || Promise.resolve();
+  const next = prev.then(fn, fn);
+  writeQueues.set(file, next.then(() => {}, () => {}));
+  return next;
+}
+
 async function writeJSON(file, obj) {
-  await fsp.mkdir(path.dirname(file), { recursive: true });
-  const tmp = file + '.tmp-' + process.pid;
-  await fsp.writeFile(tmp, JSON.stringify(obj, null, 1), 'utf8');
-  await fsp.rename(tmp, file);
+  return queueByFile(file, async () => {
+    const dir = path.dirname(file);
+    await fsp.mkdir(dir, { recursive: true });
+    const tmp = `${file}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
+    const data = JSON.stringify(obj, null, 1);
+    let fh = null;
+    try {
+      fh = await fsp.open(tmp, 'w');
+      await fh.writeFile(data, 'utf8');
+      await fh.sync();
+      await fh.close();
+      fh = null;
+      await fsp.rename(tmp, file);
+    } finally {
+      if (fh) { try { await fh.close(); } catch (_) {} }
+      try { await fsp.rm(tmp, { force: true }); } catch (_) {}
+    }
+  });
 }
 
 /* ---------------------------------------------------------------- config */
@@ -117,7 +143,12 @@ async function getConfig() {
     await writeJSON(file, DEFAULT_CONFIG);
     return JSON.parse(JSON.stringify(DEFAULT_CONFIG));
   }
-  return deepMerge(DEFAULT_CONFIG, cur);
+  // 旧版本遗留的 quark 配置：网盘通道已移除，读到就清掉
+  let legacy = false;
+  if (Object.prototype.hasOwnProperty.call(cur, 'quark')) { delete cur.quark; legacy = true; }
+  const merged = deepMerge(DEFAULT_CONFIG, cur);
+  if (legacy) { try { await writeJSON(file, merged); } catch (_) {} }
+  return merged;
 }
 
 async function saveConfig(patch) {
@@ -128,9 +159,13 @@ async function saveConfig(patch) {
 }
 
 /* ---------------------------------------------------------------- archives */
+/** 存档 id：只允许字母数字 . _ -，且不得是 . / .. 或以 . 开头（防目录穿越） */
 function safeId(id) {
-  if (!/^[A-Za-z0-9._-]{1,64}$/.test(String(id || ''))) throw new Error('非法存档 id');
-  return id;
+  const s = String(id == null ? '' : id);
+  if (!/^[A-Za-z0-9._-]{1,64}$/.test(s) || s === '.' || s === '..' || s.includes('..') || s.startsWith('.')) {
+    throw new Error('非法存档 id：' + s);
+  }
+  return s;
 }
 
 function archivePath(id) {
@@ -255,28 +290,73 @@ async function getProgress(id) {
 
 async function saveProgress(id, data) {
   const next = deepMerge(await getProgress(id), data || {});
+  // sessions / quiz 是客户端每次发来的「完整快照」，不能深合并：
+  // 重设、清除、重做错题会删掉 answers / judged / records 里的键，深合并会把旧键补回来。
+  if (data && Object.prototype.hasOwnProperty.call(data, 'sessions')) next.sessions = data.sessions || {};
+  if (data && Object.prototype.hasOwnProperty.call(data, 'quiz')) {
+    next.quiz = data.quiz || { records: {}, wrong: {}, fav: {} };
+  }
   next.archiveId = id;
   next.updatedAt = nowISO();
   await writeJSON(userFile(id, 'progress.json'), next);
   return next;
 }
 
+/** 重置学习数据。what: all | quiz | marked | read | bookmarks | stats
+ *  all 只清「做题/背诵/时长」，阅读位置与书签保留（与设置页文案一致） */
 async function resetProgress(id, what) {
   const cur = await getProgress(id);
-  if (!what || what === 'quiz' || what === 'all') {
+  const w = what || 'all';
+  if (w === 'quiz' || w === 'all') {
     cur.quiz = { records: {}, wrong: {}, fav: {} };
     cur.sessions = {};
   }
-  if (!what || what === 'all') {
+  if (w === 'marked' || w === 'all') {
     cur.naming = { mastered: {} };
     cur.modules = { mastered: {} };
-    cur.read = { anchor: '', scrollY: 0 };
+  }
+  if (w === 'stats' || w === 'all') {
     cur.stats = { seconds: 0 };
+  }
+  if (w === 'read') {
+    cur.read = { ...(cur.read || {}), anchor: '', scrollY: 0 };
+  }
+  if (w === 'bookmarks') {
+    cur.read = { ...(cur.read || {}), bookmarks: [] };
   }
   cur.updatedAt = nowISO();
   await writeJSON(userFile(id, 'progress.json'), cur);
   return cur;
 }
+
+const README_FILE = path.join(DATA_DIR, 'README-数据说明.txt');
+const README_TEXT = `再捞我一下 · 本机数据目录
+==============================
+
+这个目录保存你的课程存档与学习记录，整个目录可以直接复制备份。
+建议交给 Time Machine，或定期点软件「设置 → 数据与备份 → 立即备份」。
+批注/进度改坏了，可以在同一页的「快照」列表里选一份恢复（恢复前会自动再存一份）。
+
+archives/<id>/   课程内容（导入的存档包解压后就在这里）
+user/<id>/       你的批注、AI 对话、刷题进度、阅读位置与书签
+backups/auto/    自动快照（导入替换、删除存档、重置进度之前，以及每天首次启动）
+backups/legacy/  更早版本留下的存档备份（只读留档，可手动删）
+exports/         你手动导出的存档包
+converted/       导入 Word/PPT/Markdown 时的中间产物，可安全删除
+config.json      软件设置（含 AI Key 明文，请勿分享）
+native.log       原生窗口日志
+
+不要手动改 archives/ 与 user/ 里的 JSON；需要换课请用软件里的导入。
+`;
+
+function ensureDataReadme() {
+  try {
+    const cur = fs.existsSync(README_FILE) ? fs.readFileSync(README_FILE, 'utf8') : '';
+    // 内容改版（例如新增 backups/legacy 说明）时重写一次
+    if (!cur || !cur.includes('backups/legacy')) fs.writeFileSync(README_FILE, README_TEXT, 'utf8');
+  } catch (_) {}
+}
+ensureDataReadme();
 
 module.exports = {
   APP_ROOT,
@@ -285,6 +365,7 @@ module.exports = {
   USER_DIR,
   EXPORT_DIR,
   TMP_DIR,
+  BACKUP_DIR,
   DEFAULT_CONFIG,
   nowISO,
   readJSON,

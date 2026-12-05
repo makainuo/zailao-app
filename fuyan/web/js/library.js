@@ -1,5 +1,5 @@
 /* 再捞我一下 · 存档库 */
-import { state, $, esc, fmtDate, toast, openModal, closeModal, confirmDialog, timeAgo } from './core.js';
+import { state, $, esc, fmtDate, toast, openModal, closeModal, confirmDialog } from './core.js';
 import { api } from './api.js';
 import { App } from './app.js';
 
@@ -16,12 +16,18 @@ function statLine(m) {
 
 function sourceLabel(m) {
   const s = m.source || {};
-  if (s.kind === 'quark') return `☁ 网盘 · ${esc(s.quarkName || '')}`;
+  if (s.kind === 'quark') return '历史导入（旧网盘通道）';
   return `本地导入${s.file ? ' · ' + esc(s.file) : ''}`;
 }
 
-const SUBJECT_COLORS = ['#8C3B2E', '#0F766E', '#4F5BD5', '#A86A1C', '#6D4C9F', '#2F6F4E', '#B44237', '#315D7A'];
-const SUBJECT_ACCENTS = { digestive: '#8C3B2E', infectious: '#0F766E' };
+/* 学科线稿图标：文件名 = 存档 id，放在 /brand/subjects/。
+   新增一门课时把 id 加进 SUBJECT_ART 并放同名 SVG；未收录的用 default.svg。
+   设计规则见 docs/06-器官线稿图标实验.md。 */
+const SUBJECT_ART = ['infectious', 'urogenital', 'digestive', 'cardiovascular'];
+const artVar = (id) => `--art:url('/brand/subjects/${SUBJECT_ART.includes(id) ? id : 'default'}.svg')`;
+
+const SUBJECT_COLORS = ['#A2534A', '#3F8279', '#5A63C4', '#A9813C', '#8068A8', '#4F8563', '#B4645C', '#4E7A96'];
+const SUBJECT_ACCENTS = { digestive: '#A2534A', infectious: '#3F8279' };
 function colorHash(id) {
   let h = 0;
   for (const ch of String(id || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -35,15 +41,13 @@ function subjectColor(a, index = 0) {
 }
 
 function card(m, index = 0) {
-  const upd = state.archiveUpdates && state.archiveUpdates[m.id];
   const color = subjectColor(m, index);
-  return `<div class="arc" data-id="${esc(m.id)}" style="--arc-accent:${esc(color)}">
+  return `<div class="arc" data-id="${esc(m.id)}" style="--arc-accent:${esc(color)};--c:${esc(color)};${artVar(m.id)}">
     <button class="arc-head" type="button" aria-expanded="false" title="展开存档信息">
-      <span class="arc-dot"></span>
+      <span class="arc-art"></span>
       <span class="arc-title">${esc(m.title)}</span>
-      ${upd ? `<span class="tag warn" data-update="${esc(m.id)}" title="网盘上有新版本，点这里拉取">有更新</span>` : ''}
       <span class="arc-badge">v${esc(m.version || '')}</span>
-      <span class="arc-chev">⌄</span>
+      <span class="arc-chev"><svg class="ico" viewBox="0 0 16 16"><use href="#i-chevron"/></svg></span>
     </button>
     <div class="arc-body">
       <div class="sub">${esc(m.subtitle || '')}${m.version ? ' · v' + esc(m.version) : ''}</div>
@@ -54,7 +58,7 @@ function card(m, index = 0) {
         <div class="acts">
           <button class="btn sm" data-open="${esc(m.id)}">打开</button>
           <button class="btn sm" data-quiz="${esc(m.id)}" ${m.quiz && m.quiz.total ? '' : 'disabled'}>刷题</button>
-          <button class="btn sm" data-more="${esc(m.id)}">⋯</button>
+          <button class="btn sm" data-more="${esc(m.id)}" title="更多操作"><svg class="ico" viewBox="0 0 16 16"><use href="#i-more"/></svg></button>
         </div>
       </div>
     </div>
@@ -67,28 +71,31 @@ function renderLibrarySide(archives, activeId) {
   side.hidden = false;
   const recent = archives.find((a) => a.id === activeId) || archives[0];
   const courses = archives.map((a, i) => `
-    <a href="#/read/${encodeURIComponent(a.id)}" class="${a.id === activeId ? 'on' : ''}" title="${esc(a.title)}">
-      <span class="course-dot" style="--c:${esc(subjectColor(a, i))}"></span>
+    <a href="#/read/${encodeURIComponent(a.id)}" class="${a.id === activeId ? 'on' : ''}" title="${esc(a.title)}" style="--c:${esc(subjectColor(a, i))};${artVar(a.id)}">
+      <span class="course-art"></span>
       <span class="t">${esc(a.title)}</span>
-      <span class="n">v${esc(a.version || '')}</span>
     </a>`).join('');
   side.innerHTML = `
-    <div class="grp">LIBRARY</div>
-    <a href="#/" class="on"><span class="ico">▦</span>存档库<span class="n">${archives.length}</span></a>
-    ${recent ? `<a href="#/read/${encodeURIComponent(recent.id)}"><span class="ico">◷</span>最近学习</a>
-    <a href="#/notes/${encodeURIComponent(recent.id)}"><span class="ico">✎</span>批注</a>` : ''}
-    <a href="#/settings"><span class="ico">⚙</span>设置</a>
-    ${courses ? `<div class="grp">COURSES</div>${courses}` : ''}
-    <div class="side-foot">本地优先<br>v0.1.9</div>`;
+    <div class="grp">库</div>
+    <a href="#/" class="on"><svg class="ico" viewBox="0 0 16 16"><use href="#i-grid"/></svg>存档库<span class="n">${archives.length}</span></a>
+    ${recent ? `<a href="#/read/${encodeURIComponent(recent.id)}"><svg class="ico" viewBox="0 0 16 16"><use href="#i-clock"/></svg>最近学习</a>
+    <a href="#/notes/${encodeURIComponent(recent.id)}"><svg class="ico" viewBox="0 0 16 16"><use href="#i-pencil"/></svg>批注</a>` : ''}
+    <a href="#/settings"><svg class="ico" viewBox="0 0 16 16"><use href="#i-sliders"/></svg>设置</a>
+    ${courses ? `<div class="grp">课程</div>${courses}` : ''}
+    <div class="side-foot">本地优先<br>v${esc(state.version || '')}</div>`;
 }
 
 export async function render() {
   document.title = '再捞我一下';
   const main = document.getElementById('main');
   main.className = 'main scroll';
-  App.setCrumbs(`<b>存档库</b>`);
+  App.setCrumbs('<b>再捞我一下</b>');
   const archives = state.archives || [];
-  const recent = archives.find((a) => a.id === state.archiveId) || archives[0];
+  let recentId = state.archiveId;
+  if (!recentId) {
+    try { recentId = localStorage.getItem('fuyan.lastArchive') || ''; } catch (_) {}
+  }
+  const recent = archives.find((a) => a.id === recentId) || archives[0];
   let progress = null;
   if (recent) {
     try { progress = (await api.getProgress(recent.id)).progress; } catch (_) {}
@@ -98,37 +105,37 @@ export async function render() {
   const readAnchor = progress && progress.read ? progress.read.anchor : '';
   const readNav = recent ? (recent.nav || []).find((n) => n.sectionId === readAnchor) : null;
   const accent = subjectColor(recent, archives.indexOf(recent));
-  const initial = recent ? String(recent.title || '').slice(0, 1) : '';
   const recentStats = recent ? statLine(recent) : '';
+  const donePct = recent && recent.quiz && recent.quiz.total ? Math.min(100, Math.round(doneQ / recent.quiz.total * 100)) : 0;
   const continueCard = recent ? `
     <div class="continue-card">
-      <div class="continue-cover" style="--c:${esc(accent)}">
-        <span class="cc-en">CONTINUE</span>
-        <span class="cc-char">${esc(initial)}</span>
-        <span class="cc-v">v${esc(recent.version || '')}</span>
+      <div class="continue-cover" style="--c:${esc(accent)};${artVar(recent.id)}">
+        <span class="cc-art"></span>
       </div>
       <div class="continue-body">
         <div class="kicker">继续学习</div>
         <h2>${esc(recent.title)}</h2>
-        <p>${esc(recent.subtitle || '')}${recentStats ? ' · ' + recentStats.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : ''}</p>
-        <div class="cc-progress"><span style="width:${recent.quiz && recent.quiz.total ? Math.min(100, Math.round(doneQ / recent.quiz.total * 100)) : 0}%"></span></div>
+        <p class="cc-sub">${esc(recent.subtitle || '')}</p>
+        <div class="cc-stats">${recentStats || ''}</div>
+        ${recent.quiz && recent.quiz.total ? `<div class="cc-progress-row">
+          <div class="cc-progress"><span style="width:${donePct}%"></span></div>
+          <em>${donePct}%</em>
+        </div>` : ''}
         <div class="cc-foot">
           <span>${readNav ? '上次读到《' + esc(readNav.title) + '》' : '还没开始阅读'}${recent.quiz && recent.quiz.total ? ` · 已做 ${doneQ} / ${recent.quiz.total} 题` : ''}</span>
-          <a class="btn primary" href="#/read/${encodeURIComponent(recent.id)}">继续阅读 →</a>
         </div>
       </div>
+      <a class="btn primary" href="#/read/${encodeURIComponent(recent.id)}">继续阅读</a>
     </div>` : '';
   main.innerHTML = `<div class="wrap">
     <div class="lib-hero">
-      <div class="kicker">YOUR LIBRARY · 2026</div>
       <h1>我的存档</h1>
       <p>${archives.length} 门课程 · ${totalQ} 道题。继续上次的进度，或导入一份新资料。</p>
     </div>
     ${continueCard}
     <div class="lib-bar">
-      <button class="btn primary" data-import="zip">＋ 导入存档包</button>
-      <button class="btn" data-import="url">🔗 从链接导入</button>
-      <button class="btn" data-import="quark" title="作者自己的网盘通道，普通用户请用 GitHub / 本地包">☁ 网盘（作者通道）</button>
+      <button class="btn soft" data-import="zip"><svg class="ico" viewBox="0 0 16 16"><use href="#i-plus"/></svg>导入存档包</button>
+      <button class="btn" data-import="url"><svg class="ico" viewBox="0 0 16 16"><use href="#i-link"/></svg>从链接导入</button>
       <span class="spacer"></span>
       <span class="muted small">共 ${archives.length} 个存档</span>
     </div>
@@ -142,7 +149,7 @@ export async function render() {
         <b>导入资料</b>
         <span>选择你的讲义或题库。识别出的题目会单独展示，原文也能继续阅读。</span>
       </div>
-      <button class="btn primary" id="btn-convert">选择文件</button>
+      <button class="btn soft" id="btn-convert">选择文件</button>
     </div>
     <div class="lib-columns">
       <section class="lib-col">
@@ -187,8 +194,6 @@ export async function render() {
   }
   bindCards(main);
 
-  // 后台检查网盘来源的存档有没有更新（不阻塞界面）
-  checkUpdates();
   loadCatalog();
 }
 
@@ -196,6 +201,7 @@ export async function render() {
 async function loadCatalog() {
   const host = $('#online-catalog');
   if (!host) return;
+  host.innerHTML = '<div class="col-empty">正在读取在线存档库…</div>';
   try {
     const r = await api.catalog();
     if (!r.configured) {
@@ -203,7 +209,10 @@ async function loadCatalog() {
       return;
     }
     if (!r.ok) {
-      host.innerHTML = `<div class="note">${esc(r.message || '在线存档库读取失败')}</div>`;
+      host.innerHTML = `<div class="col-empty">读取在线存档库失败：${esc(r.message || '未知错误')}<br>
+        <button class="btn sm" id="catalog-retry" style="margin-top:8px">重试</button></div>`;
+      const rb = $('#catalog-retry');
+      if (rb) rb.onclick = () => loadCatalog();
       return;
     }
     if (!r.items.length) {
@@ -214,13 +223,13 @@ async function loadCatalog() {
       const installed = (state.archives || []).some((a) => a.id === it.id);
       const color = subjectColor(it, idx + 2);
       return `
-        <div class="arc" data-catalog-id="${esc(it.id)}" style="--arc-accent:${esc(color)}">
+        <div class="arc" data-catalog-id="${esc(it.id)}" style="--arc-accent:${esc(color)};--c:${esc(color)};${artVar(it.id)}">
           <button class="arc-head" type="button" aria-expanded="false" title="展开在线存档信息">
-            <span class="arc-dot"></span>
+            <span class="arc-art"></span>
             <span class="arc-title">${esc(it.title || it.id)}</span>
             ${installed ? '<span class="tag plain">已安装</span>' : ''}
             <span class="arc-badge">${it.version ? 'v' + esc(it.version) : '在线'}</span>
-            <span class="arc-chev">⌄</span>
+            <span class="arc-chev"><svg class="ico" viewBox="0 0 16 16"><use href="#i-chevron"/></svg></span>
           </button>
           <div class="arc-body">
             <div class="sub">${esc(it.subtitle || '')}</div>
@@ -253,37 +262,15 @@ async function loadCatalog() {
         }
       };
     });
-  } catch (_) {}
-}
-
-async function checkUpdates() {
-  const quarkArchives = (state.archives || []).filter((a) => (a.source || {}).kind === 'quark');
-  if (!quarkArchives.length) return;
-  state.archiveUpdates = state.archiveUpdates || {};
-  let changed = false;
-  for (const a of quarkArchives) {
-    try {
-      const r = await api.checkArchiveUpdate(a.id);
-      if (r && r.supported) {
-        state.archiveUpdates[a.id] = r.hasUpdate ? r : null;
-        if (r.hasUpdate) changed = true;
-      }
-    } catch (_) {}
-  }
-  if (changed) {
-    const main = document.getElementById('main');
-    if (main && main.querySelector('.lib-grid')) {
-      // 只重画卡片，不打断滚动
-      const grid = main.querySelector('.lib-grid');
-      grid.innerHTML = state.archives.map(card).join('');
-      bindCards(grid);
-      toast('有存档在网盘上更新了，点卡片上的「网盘有更新」可拉取', '', 4200);
-    }
+  } catch (e) {
+    host.innerHTML = `<div class="col-empty">读取在线存档库失败：${esc(e.message || '网络不可用')}<br>
+      <button class="btn sm" id="catalog-retry" style="margin-top:8px">重试</button></div>`;
+    const rb = $('#catalog-retry');
+    if (rb) rb.onclick = () => loadCatalog();
   }
 }
 
 async function doImport(kind, btn) {
-  if (kind === 'quark') return openQuark();
   if (kind === 'url') return openUrlImport();
   btn.disabled = true;
   const old = btn.textContent;
@@ -363,14 +350,6 @@ function bindCards(root) {
   root.querySelectorAll('[data-more]').forEach((b) => {
     b.onclick = (e) => { e.stopPropagation(); openMore(b.dataset.more); };
   });
-  root.querySelectorAll('[data-update]').forEach((b) => {
-    b.onclick = (e) => {
-      e.stopPropagation();
-      const id = b.dataset.update;
-      const a = findArchive(id);
-      openQuark({ highlight: (a.source || {}).quarkFid, highlightName: (a.source || {}).quarkName, archiveId: id });
-    };
-  });
 }
 
 function findArchive(id) {
@@ -379,7 +358,6 @@ function findArchive(id) {
 
 function openMore(id) {
   const m = findArchive(id);
-  const isQuark = (m.source || {}).kind === 'quark';
   openModal(
     `<h3>${esc(m.title)}</h3><p class="sub">${esc(m.subtitle || '')} · v${esc(m.version || '')}</p>
      <div class="btns" style="display:flex;flex-direction:column;gap:8px">
@@ -387,8 +365,6 @@ function openMore(id) {
        <button class="btn" data-a="quiz" ${m.quiz && m.quiz.total ? '' : 'disabled'}>开始刷题</button>
        <button class="btn" data-a="notes">批注管理</button>
        <button class="btn" data-a="export">导出存档包（.zip）</button>
-       <button class="btn" data-a="publish">发布到网盘（作者通道）</button>
-       ${isQuark ? '<button class="btn" data-a="update">检查网盘更新</button>' : ''}
        <button class="btn danger" data-a="delete">删除存档</button>
      </div>`,
     {
@@ -411,124 +387,23 @@ function openMore(id) {
         };
         box.querySelector('[data-a=delete]').onclick = async () => {
           closeModal();
-          const ok = await confirmDialog('删除存档？', `「${m.title}」的内容与题库会被删除；你的批注与做题记录会保留在数据目录里。`, { okText: '删除', danger: true });
+          const ok = await confirmDialog('删除存档？', `「${m.title}」的内容与题库会被删除；批注与进度会保留，并在删除前自动备份一份。`, { okText: '删除', danger: true });
           if (!ok) return;
           try {
             await api.deleteArchive(id);
-            toast('已删除', 'ok');
+            if (state.archiveId === id) {
+              state.archiveId = '';
+              state.questions = [];
+              state.notes = [];
+              state.progress = null;
+            }
+            App.updateHeader();
+            toast('已删除（批注与备份保留）', 'ok');
             await App.reloadArchives();
             await render();
           } catch (e) { toast(e.message, 'bad'); }
         };
-        box.querySelector('[data-a=publish]').onclick = async () => {
-          const b = box.querySelector('[data-a=publish]');
-          b.disabled = true;
-          b.textContent = '正在导出并上传…';
-          try {
-            const r = await api.publishArchive(id);
-            const extra = r.moved && r.moved.length ? `，旧版本 ${r.moved.length} 个已移入「旧测试」` : '';
-            b.textContent = '已发布';
-            toast(`已发布 ${r.file}${extra}`, 'ok', 5600);
-            if (r.error) toast('旧版本清理失败：' + r.error, 'bad', 5000);
-          } catch (e) {
-            b.disabled = false;
-            b.textContent = '发布到网盘（作者通道）';
-            toast(e.message, 'bad', 5000);
-          }
-        };
-        const ub = box.querySelector('[data-a=update]');
-        if (ub) ub.onclick = async () => {
-          ub.disabled = true; ub.textContent = '正在比对…';
-          try {
-            const r = await api.checkArchiveUpdate(id);
-            ub.disabled = false; ub.textContent = '检查网盘更新';
-            if (!r.ok) return toast(r.message || '检查失败', 'bad', 4000);
-            if (r.hasUpdate) {
-              closeModal();
-              openQuark({ highlight: (m.source || {}).quarkFid });
-              toast('网盘上有新版本，重新导入即可更新（阅读记录与批注会保留）', '', 4500);
-            } else {
-              toast(r.message || '已是最新', 'ok');
-            }
-          } catch (e) { ub.disabled = false; ub.textContent = '检查网盘更新'; toast(e.message, 'bad'); }
-        };
       },
-    }
-  );
-}
-
-/* ---------------------------------------------------------------- 网盘 */
-export async function openQuark(opts = {}) {
-  openModal(
-    `<h3>夸克网盘 · 作者通道</h3><p class="sub">这里是你自己账号的网盘传输目录，用来发布/取回存档；普通用户请用「从链接导入」或 GitHub 在线存档。<br>同名存档会被新版本替换，批注与做题记录保留。</p>
-     <div id="qk-body"><div class="muted small">正在连接夸克网盘…</div></div>
-     <div class="foot"><button class="btn" data-q="close">关闭</button><button class="btn" data-q="refresh">刷新列表</button></div>`,
-    {
-      async onMount(box) {
-        const body = box.querySelector('#qk-body');
-        box.querySelector('[data-q=close]').onclick = closeModal;
-        const load = async () => {
-          body.innerHTML = '<div class="muted small">正在连接夸克网盘…</div>';
-          try {
-            const st = await api.quarkStatus();
-            if (!st.status.ok) {
-              body.innerHTML = `<div class="note">网盘不可用：${esc(st.status.message)}<br>
-                可以改用「导入存档包（.zip）」走本地导入。</div>`;
-              return;
-            }
-            const r = await api.quarkList();
-            if (!r.ok) {
-              body.innerHTML = `<div class="note">${esc(r.message || '列出失败')}</div>`;
-              return;
-            }
-            if (!r.files.length) {
-              body.innerHTML = `<div class="note">「${esc(r.transferDir || 'dsh传输')}」里还没有文件。<br>
-                把存档 .zip 传到网盘这个目录，再点「刷新列表」。</div>`;
-              return;
-            }
-            const files = [...r.files].sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
-            const installed = new Set((state.archives || []).map((a) => a.id));
-            body.innerHTML = `<div class="qk-list">${files.map((f, i) => {
-              const tags = [];
-              if (i === 0) tags.push('<span class="tag ok">推荐</span>');
-              const hit = String(f.name).match(/_([A-Za-z0-9._-]+)\.(zip|fuyan)$/);
-              if (hit && installed.has(hit[1])) tags.push('<span class="tag plain">已安装</span>');
-              const isNew = (opts.highlight && opts.highlight === f.fid) || (opts.highlightName && opts.highlightName === f.name);
-              if (isNew) tags.push('<span class="tag warn">网盘上的新版本</span>');
-              return `
-              <div class="kv" style="align-items:center;gap:12px;${i === 0 ? 'background:color-mix(in srgb,var(--accent) 6%,transparent);border-radius:8px' : ''}">
-                <span style="flex:1;min-width:0">
-                  <b style="color:var(--ink);font-weight:600;display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-                    <span style="overflow:hidden;text-overflow:ellipsis">${esc(f.name)}</span>${tags.join('')}</b>
-                  <small class="muted">${(f.size / 1024).toFixed(0)} KB · ${esc(fmtDate(f.updatedAt) || '')}</small>
-                </span>
-                <button class="btn sm ${i === 0 ? 'primary' : ''}" data-pull='${esc(JSON.stringify({ fid: f.fid, name: f.name, size: f.size, updatedAt: f.updatedAt }))}'>导入</button>
-              </div>`;
-            }).join('')}</div>`;
-            body.querySelectorAll('[data-pull]').forEach((b) => {
-              b.onclick = async () => {
-                const info = JSON.parse(b.dataset.pull);
-                b.disabled = true; b.textContent = '下载中…';
-                try {
-                  const res = await api.quarkPull(info);
-                  toast(`已导入「${res.manifest.title}」v${res.manifest.version}`, 'ok', 3600);
-                  closeModal();
-                  await App.reloadArchives();
-                  await render();
-                } catch (e) {
-                  b.disabled = false; b.textContent = '导入';
-                  toast(e.message, 'bad', 5000);
-                }
-              };
-            });
-          } catch (e) {
-            body.innerHTML = `<div class="note">${esc(e.message)}</div>`;
-          }
-        };
-        box.querySelector('[data-q=refresh]').onclick = load;
-        load();
-      },
-      wide: true,
     }
   );
 }

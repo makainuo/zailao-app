@@ -3,13 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>再捞我一下</title>
-<link rel="stylesheet" href="/css/app.css?brand=6">
-<link rel="stylesheet" href="/css/theme-b.css?v=1">
+<script>
+/* 首屏先按记忆/系统主题上色，避免深色用户先闪一帧白 */
+(function(){try{var t=localStorage.getItem('fuyan.theme')||'auto';
+if(t==='auto')t=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';
+document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t;}catch(e){}})();
+</script>
+<link rel="stylesheet" href="/css/macos.css?v=25">
 <link rel="icon" type="image/x-icon" href="/brand/icon.ico?v=6">
 <link rel="icon" type="image/svg+xml" href="/brand/logo.svg?v=5">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-back" viewBox="0 0 16 16"><path d="M9.8 3.2 5.1 8l4.7 4.8"/></symbol>
+  <symbol id="i-front" viewBox="0 0 16 16"><path d="M6.2 3.2 10.9 8l-4.7 4.8"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7.1" cy="7.1" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 16 16"><path d="M11.2 2.6l2.2 2.2-8 8-3 .8.8-3 8-8z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 16 16"><path d="M5.8 4.4h7.2M5.8 8h7.2M5.8 11.6h7.2"/><circle cx="3.1" cy="4.4" r=".95" fill="currentColor" stroke="none"/><circle cx="3.1" cy="8" r=".95" fill="currentColor" stroke="none"/><circle cx="3.1" cy="11.6" r=".95" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-theme" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.6a5.4 5.4 0 0 0 0 10.8z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 16 16"><path d="M2.4 5.1h4.4M10.6 5.1h3M2.4 10.9h2.8M8.9 10.9h4.7"/><circle cx="8.7" cy="5.1" r="1.7"/><circle cx="7.1" cy="10.9" r="1.7"/></symbol>
+  <symbol id="i-close" viewBox="0 0 16 16"><path d="M4.3 4.3l7.4 7.4M11.7 4.3l-7.4 7.4"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 16 16"><path d="M4.4 6.3 8 9.9l3.6-3.6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 16 16"><circle cx="3.3" cy="8" r="1.15" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.15" fill="currentColor" stroke="none"/><circle cx="12.7" cy="8" r="1.15" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.4v9.2M3.4 8h9.2"/></symbol>
+  <symbol id="i-link" viewBox="0 0 16 16"><path d="M6.7 9.3a2.7 2.7 0 0 0 3.8 0l1.8-1.8a2.7 2.7 0 1 0-3.8-3.8l-.8.8"/><path d="M9.3 6.7a2.7 2.7 0 0 0-3.8 0L3.7 8.5a2.7 2.7 0 1 0 3.8 3.8l.8-.8"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 16 16"><path d="M5.1 12.1h6.2a2.5 2.5 0 0 0 .4-5 3.6 3.6 0 0 0-6.9-1 2.8 2.8 0 0 0 .3 6z"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4.7" height="4.7" rx="1.4"/><rect x="8.8" y="2.5" width="4.7" height="4.7" rx="1.4"/><rect x="2.5" y="8.8" width="4.7" height="4.7" rx="1.4"/><rect x="8.8" y="8.8" width="4.7" height="4.7" rx="1.4"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 4.9V8l2.1 1.4"/></symbol>
+  <symbol id="i-star" viewBox="0 0 16 16"><path d="M8 2.6l1.7 3.5 3.8.5-2.75 2.7.65 3.8L8 11.3l-3.4 1.8.65-3.8L2.5 6.6l3.8-.5z"/></symbol>
+  <symbol id="i-star-fill" viewBox="0 0 16 16"><path d="M8 2.6l1.7 3.5 3.8.5-2.75 2.7.65 3.8L8 11.3l-3.4 1.8.65-3.8L2.5 6.6l3.8-.5z" fill="currentColor"/></symbol>
+  <symbol id="i-up" viewBox="0 0 16 16"><path d="M8 12.6V3.4M4.3 7.1 8 3.4l3.7 3.7"/></symbol>
+  <symbol id="i-sidebar" viewBox="0 0 16 16"><rect x="2.3" y="3.1" width="11.4" height="9.8" rx="2.2"/><path d="M6.5 3.3v9.4"/></symbol>
+  <symbol id="i-book" viewBox="0 0 16 16"><path d="M2.9 3.2h3.4a1.7 1.7 0 0 1 1.7 1.7v8.2a1.5 1.5 0 0 0-1.2-1.2H2.9z"/><path d="M13.1 3.2H9.7A1.7 1.7 0 0 0 8 4.9v8.2a1.5 1.5 0 0 1 1.2-1.2h3.9z"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 16 16"><path d="M7 2.6l1.15 3.05L11.2 6.8 8.15 7.95 7 11l-1.15-3.05L2.8 6.8l3.05-1.15z"/><path d="M11.9 9.6l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.2 8.4l3.2 3.2 6.4-7"/></symbol>
+</defs></svg>
+
 <div id="boot" class="boot">
   <div class="boot-mark"><img src="/brand/logo.svg?v=5" width="80" height="80" alt=""></div>
   <div class="boot-text">再捞我一下</div>
@@ -17,27 +48,40 @@
 </div>
 
 <header class="top" id="top">
-  <a class="brand" href="#/" title="返回存档库">
-    <span class="brand-mark"><img src="/brand/logo.svg?v=5" width="36" height="36" alt=""></span>
-    <span class="brand-text"><b>再捞我一下</b></span>
-  </a>
   <div class="navbtns">
-    <button class="tool icon" id="btn-back" title="后退（Alt+←）" disabled>←</button>
-    <button class="tool icon" id="btn-forward" title="前进（Alt+→）" disabled>→</button>
+    <button class="tool icon" id="btn-back" title="后退（⌥←）" disabled><svg class="ico" viewBox="0 0 16 16"><use href="#i-back"/></svg></button>
+    <button class="tool icon" id="btn-forward" title="前进（⌥→）" disabled><svg class="ico" viewBox="0 0 16 16"><use href="#i-front"/></svg></button>
   </div>
+  <a class="brand" href="#/" title="返回存档库">
+    <span class="brand-mark"><img src="/brand/logo.svg?v=5" width="20" height="20" alt=""></span>
+  </a>
   <div class="crumbs" id="crumbs"></div>
   <div class="tools">
-    <button class="tool" id="btn-search" title="全站搜索（Ctrl+K）"><span>🔎</span><em>搜索</em><kbd>Ctrl K</kbd></button>
-    <button class="tool" id="btn-notes" title="批注管理"><span>✎</span><em>批注</em><b class="badge" id="note-count" hidden>0</b></button>
-    <button class="tool" id="btn-quiz" title="刷题"><span>▤</span><em>刷题</em></button>
-    <button class="tool" id="btn-update" title="有新版本" hidden>⬆ 有更新</button>
-    <button class="tool icon" id="btn-theme" title="深/浅色">◐</button>
-    <button class="tool icon" id="btn-settings" title="设置">⚙</button>
+    <button class="tool search" id="btn-search" title="全局搜索（⌘K）">
+      <svg class="ico" viewBox="0 0 16 16"><use href="#i-search"/></svg>
+      <em>搜索</em><kbd>⌘K</kbd>
+    </button>
+    <span class="tb-sep" aria-hidden="true"></span>
+    <button class="tool" id="btn-notes" title="批注管理">
+      <svg class="ico" viewBox="0 0 16 16"><use href="#i-pencil"/></svg><em>批注</em><b class="badge" id="note-count" hidden>0</b>
+    </button>
+    <button class="tool" id="btn-quiz" title="刷题">
+      <svg class="ico" viewBox="0 0 16 16"><use href="#i-list"/></svg><em>刷题</em>
+    </button>
+    <button class="tool" id="btn-update" title="有新版本" hidden>
+      <svg class="ico" viewBox="0 0 16 16"><use href="#i-up"/></svg><em>有更新</em>
+    </button>
+    <span class="tb-sep" aria-hidden="true"></span>
+    <button class="tool icon" id="btn-theme" title="切换深/浅色"></button>
+    <button class="tool icon" id="btn-settings" title="设置"><svg class="ico" viewBox="0 0 16 16"><use href="#i-sliders"/></svg></button>
   </div>
 </header>
 
 <div class="shell" id="shell">
   <aside class="side" id="side" hidden></aside>
+  <button class="side-resizer" id="side-resizer" type="button" role="separator"
+          aria-orientation="vertical" aria-label="调整目录宽度" aria-valuemin="200" aria-valuemax="520"
+          title="拖动调整目录宽度（双击恢复默认；⌥⇧←/→ 也可调整）"></button>
   <main class="main" id="main"></main>
 </div>
 
@@ -47,7 +91,7 @@
   <header class="drawer-head">
     <div class="drawer-title" id="drawer-title">问 DeepSeek</div>
     <button class="hist" id="drawer-history" title="对话记录">记录</button>
-    <button class="x" id="drawer-close" title="关闭">✕</button>
+    <button class="x" id="drawer-close" title="关闭"><svg class="ico" viewBox="0 0 16 16"><use href="#i-close"/></svg></button>
   </header>
   <div class="drawer-body" id="drawer-body"></div>
   <footer class="drawer-foot" id="drawer-foot" hidden>
@@ -65,6 +109,9 @@
   </div>
 </div>
 
+<script src="/js/mac.js?v=2" defer></script>
+<!-- app.js 不能带 ?v=：其它模块会 import('./app.js')，URL 不同会让整个模块再执行一次（boot 跑两遍） -->
 <script type="module" src="/js/app.js"></script>
+
 </body>
 </html>

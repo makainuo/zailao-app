@@ -17,10 +17,16 @@ $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $VERSION = '22.11.0'
-$SHA256 = '905373a059aecaf7f48c1ce10ffbd5334457ca00f678747f19db5ea7d256c236'
+$isArm = ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64')
+$arch = if ($isArm) { 'win-arm64' } else { 'win-x64' }
+$SHA256 = if ($isArm) {
+  'b9ff5a6b6ffb68a0ffec82cc5664ed48247dabbd25ee6d129facd2f65a8ca80d'
+} else {
+  '905373a059aecaf7f48c1ce10ffbd5334457ca00f678747f19db5ea7d256c236'
+}
 $MIRRORS = @(
-  "https://npmmirror.com/mirrors/node/v$VERSION/node-v$VERSION-win-x64.zip",
-  "https://nodejs.org/dist/v$VERSION/node-v$VERSION-win-x64.zip"
+  "https://npmmirror.com/mirrors/node/v$VERSION/node-v$VERSION-$arch.zip",
+  "https://nodejs.org/dist/v$VERSION/node-v$VERSION-$arch.zip"
 )
 
 if (-not $Root) { $Root = Split-Path -Parent $PSScriptRoot }

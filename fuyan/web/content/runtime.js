@@ -65,25 +65,50 @@
     return { node: p.nodes[0].node, offset: 0 };
   }
 
-  function offsetOf(node, offset) {
+  // element 边界/空白文本节点：用 comparePoint 找最近的正文边界。
+  // 旧实现直接取 child.firstChild，遇到列表项/段落边界会把 start/end 挪到相邻行。
+  function boundaryOffset(node, offset, bias) {
+    const r = doc.createRange();
+    try {
+      r.setStart(node, Math.max(0, Math.min(offset, node.childNodes.length)));
+    } catch (_) {
+      return 0;
+    }
+    r.collapse(true);
+    const p = proj();
+    if (bias === 'end') {
+      for (let i = p.nodes.length - 1; i >= 0; i--) {
+        const it = p.nodes[i];
+        try {
+          if (r.comparePoint(it.node, it.node.nodeValue.length) <= 0) {
+            return it.start + it.node.nodeValue.length;
+          }
+        } catch (_) {}
+      }
+      return 0;
+    }
+    for (let i = 0; i < p.nodes.length; i++) {
+      const it = p.nodes[i];
+      try {
+        if (r.comparePoint(it.node, 0) >= 0) return it.start;
+      } catch (_) {}
+    }
+    return p.text.length;
+  }
+
+  function offsetOf(node, offset, bias = 'start') {
     const p = proj();
     if (!node) return 0;
     if (node.nodeType === 3) {
       const st = p.map.get(node);
-      return st == null ? 0 : st + offset;
+      if (st != null) return st + offset;
+      // 纯空白节点不在投影里：换算成父元素边界
+      const parent = node.parentNode;
+      if (!parent) return 0;
+      const idx = Array.prototype.indexOf.call(parent.childNodes, node);
+      return boundaryOffset(parent, idx + (bias === 'end' ? 1 : 0), bias);
     }
-    if (node.nodeType === 1) {
-      const child = node.childNodes[offset] || null;
-      let cur = child;
-      while (cur && cur.nodeType !== 3) cur = cur.firstChild || cur.nextSibling;
-      if (cur) {
-        const st = p.map.get(cur);
-        if (st != null) return st;
-      }
-      // 没有子文本，退回节点末
-      const st2 = p.map.get(node.lastChild);
-      return st2 == null ? 0 : st2 + node.lastChild.nodeValue.length;
-    }
+    if (node.nodeType === 1) return boundaryOffset(node, offset, bias);
     return 0;
   }
 
@@ -346,8 +371,8 @@
     if (!doc.body.contains(range.commonAncestorContainer)) return null;
     const text = range.toString().replace(/\s+\n/g, '\n').trim();
     if (!text || text.length > 1200) return null;
-    const a = offsetOf(range.startContainer, range.startOffset);
-    const b = offsetOf(range.endContainer, range.endOffset);
+    const a = offsetOf(range.startContainer, range.startOffset, 'start');
+    const b = offsetOf(range.endContainer, range.endOffset, 'end');
     const p = proj();
     const start = Math.min(a, b);
     const end = Math.max(a, b);
@@ -432,7 +457,7 @@
     let off = null;
     if (doc.caretRangeFromPoint) {
       const r = doc.caretRangeFromPoint(x, y);
-      if (r) off = offsetOf(r.startContainer, r.startOffset);
+      if (r) off = offsetOf(r.startContainer, r.startOffset, 'start');
     }
     if (off == null) return '';
     for (const it of state.notes) {
@@ -640,6 +665,9 @@
       return false;
     },
     currentSection() { return currentSection(); },
+    selectSentenceAt(x, y) { return longPressSelect(x, y); },
+    selectionInfo() { return selectionInfo(); },
+    textSlice(a, b) { return proj().text.slice(a, b); },
     selectText(query, noScroll) {
       // 简单实现：在正文里找第一处并选中
       const p = proj();
@@ -672,37 +700,73 @@
       if (e.target.closest('[data-act],button,a,.mark')) return;
       setTimeout(() => {
         const sel = window.getSelection();
-        if (sel && !sel.isCollapsed) emitSelection();
-        else {
+        if (sel && !sel.isCollapsed) {
+          // 诊断：释放点与选区端点差出一行以上时记录下来（偶发错位时用）
+          try {
+            const rng = sel.getRangeAt(0);
+            const caret = doc.caretRangeFromPoint ? doc.caretRangeFromPoint(e.clientX, e.clientY) : null;
+            const caretRect = caret && caret.getBoundingClientRect ? caret.getBoundingClientRect() : null;
+            const a = doc.createRange(); a.setStart(rng.startContainer, rng.startOffset); a.collapse(true);
+            const b = doc.createRange(); b.setStart(rng.endContainer, rng.endOffset); b.collapse(true);
+            const ar = a.getBoundingClientRect();
+            const br = b.getBoundingClientRect();
+            const dy = caretRect ? Math.min(Math.abs(caretRect.top - ar.top), Math.abs(caretRect.top - br.top)) : 0;
+            if (dy > 28) {
+              hostCall('onSelectionOffset', {
+                dy: Math.round(dy), text: rng.toString().slice(0, 40),
+                mouse: [Math.round(e.clientX), Math.round(e.clientY)],
+                caret: caretRect ? [Math.round(caretRect.left), Math.round(caretRect.top)] : null,
+                start: [Math.round(ar.top), Math.round(ar.left)],
+                end: [Math.round(br.top), Math.round(br.left)],
+                startType: rng.startContainer.nodeType, endType: rng.endContainer.nodeType,
+                scrollY: Math.round(window.scrollY), zoom: window.devicePixelRatio,
+              });
+            }
+          } catch (_) {}
+          emitSelection();
+        } else {
           const id = noteAtPoint(e.clientX, e.clientY);
           if (id) hostCall('onAnnotationClick', id);
         }
       }, 10);
     });
 
-    doc.addEventListener('mousedown', (e) => {
+    // 长按选句只给触摸/手写笔。鼠标拖选时如果按住不动超过 620ms，
+    // 旧逻辑会把正在拖的选区替换成“整句”，这是鼠标选字不稳定的主要原因之一。
+    doc.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
-      if (e.target.closest('[data-act],button,a,.mark')) return;
+      // 开始新的点选/拖选：旧气泡立即失效，别让它停在上一次的选区上
+      hostCall('onSelectionStart');
+      if (e.pointerType === 'mouse') return;
+      if (e.target.closest('[data-act],button:not(.flashcard),a,.mark,input,textarea,select,summary')) return;
       const sx = e.clientX;
       const sy = e.clientY;
       let moved = false;
       const onMove = (ev) => {
         if (Math.abs(ev.clientX - sx) > 6 || Math.abs(ev.clientY - sy) > 6) moved = true;
       };
+      const cleanup = () => {
+        clearTimeout(timer);
+        doc.removeEventListener('pointermove', onMove);
+        doc.removeEventListener('pointerup', cleanup);
+        doc.removeEventListener('pointercancel', cleanup);
+        doc.removeEventListener('selectionchange', onSel);
+      };
+      const onSel = () => {
+        const sel = window.getSelection();
+        if (sel && !sel.isCollapsed) cleanup();
+      };
       const timer = setTimeout(() => {
-        doc.removeEventListener('mousemove', onMove);
+        cleanup();
         if (moved) return;
         const sel = window.getSelection();
         if (sel && !sel.isCollapsed) return;
         longPressSelect(sx, sy);
       }, 620);
-      const cancel = () => {
-        clearTimeout(timer);
-        doc.removeEventListener('mousemove', onMove);
-        doc.removeEventListener('mouseup', cancel);
-      };
-      doc.addEventListener('mousemove', onMove);
-      doc.addEventListener('mouseup', cancel, { once: true });
+      doc.addEventListener('pointermove', onMove);
+      doc.addEventListener('pointerup', cleanup);
+      doc.addEventListener('pointercancel', cleanup);
+      doc.addEventListener('selectionchange', onSel);
     });
 
     doc.addEventListener('selectionchange', onSelChange);

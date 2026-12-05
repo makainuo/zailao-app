@@ -8,11 +8,51 @@ let iframe = null;
 let currentId = '';
 let bubble = null;
 let pendingSel = null;
+let bubbleHideTimer = 0;
+let bubbleHeld = false;
+
+// 鼠标可能在气泡外释放：始终兜底解锁，避免气泡卡住不消失
+document.addEventListener('mouseup', () => {
+  if (bubbleHeld) setTimeout(() => { bubbleHeld = false; }, 250);
+}, true);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && bubble) hideBubble();
+});
 let enteredAt = 0;
-let saveTimer = null;
 let lastSection = '';
+// 本次会话里每个存档最后停在哪：从批注/刷题返回时优先用它，
+// 不等服务端 PUT 落盘（destroy 里的保存是异步的，快速返回会读到旧位置）
+const lastPositions = new Map();
+const POSITION_TTL = 2 * 60 * 60 * 1000;
 
 const saveProgressSoon = debounce(() => flushProgress(), 900);
+
+function sectionTop(anchor) {
+  try {
+    const w = iframe && iframe.contentWindow;
+    if (!w || !anchor) return null;
+    const el = w.document.getElementById(anchor);
+    if (!el) return null;
+    return el.getBoundingClientRect().top + (w.scrollY || 0);
+  } catch (_) {
+    return null;
+  }
+}
+
+function sectionOffset(anchor, y) {
+  const top = sectionTop(anchor);
+  return top == null ? null : Math.round(y - top);
+}
+
+function rememberPosition() {
+  if (!currentId || !state.reader || !state.reader.fy) return;
+  const api = state.reader.fy.api;
+  if (!api) return;
+  if (!state.progress) state.progress = {};
+  const y = api.scrollTop ? api.scrollTop() : 0;
+  const anchor = (state.progress.read && state.progress.read.anchor) || lastSection || '';
+  lastPositions.set(currentId, { y, anchor, offset: sectionOffset(anchor, y), at: Date.now() });
+}
 
 // 外壳切日夜时，把主题同步进存档 iframe（只注册一次）
 window.addEventListener('fuyan:theme', () => {
@@ -24,6 +64,8 @@ window.addEventListener('fuyan:theme', () => {
 export async function render(params, query) {
   const id = params.id || state.archiveId;
   if (!id) return App.go('#/');
+  // 记住最后一门课：退出后重开，「继续学习」才不会回到列表第一门
+  try { localStorage.setItem('fuyan.lastArchive', id); } catch (_) {}
   const { manifest } = await App.loadArchive(id);
   currentId = id;
   await App.loadUserData(id);
@@ -48,7 +90,7 @@ export async function render(params, query) {
   main.innerHTML = `<div class="reader">
     <div class="reader-progress"><i id="read-bar"></i></div>
     <div class="reader-rail" id="reader-rail" aria-hidden="true"><i id="rail-fill"></i><div class="rail-marks" id="rail-marks"></div></div>
-    <iframe id="reader-frame" title="${esc(manifest.title)}" src="/archive/${encodeURIComponent(id)}/content.html" style="opacity:0;visibility:hidden;transition:opacity .1s ease"></iframe>
+    <iframe id="reader-frame" title="${esc(manifest.title)}" src="/archive/${encodeURIComponent(id)}/content.html" style="opacity:1;visibility:visible"></iframe>
     <div id="reader-veil" style="position:absolute;inset:0;background:var(--bg);z-index:2"></div>
     <div class="reader-loading" id="reader-loading">正在载入内容…</div>
     <div class="reader-actions">
@@ -62,7 +104,10 @@ export async function render(params, query) {
   $('#reader-ai').onclick = () => openChat();
   $('#reader-bookmark').onclick = () => addBookmark();
 
+  let setupDone = false;
   const setup = () => {
+    if (setupDone) return;
+    setupDone = true;
     const w = iframe.contentWindow;
     const fy = w && w.__fuyan;
     if (!fy || !fy.api) return;
@@ -95,21 +140,35 @@ export async function render(params, query) {
       buildSideToc(fy.api.index ? fy.api.index() : []);
     } catch (_) {}
     fy.api.setProgress(state.progress);
-    fy.api.setNotes(cleanNotes(state.notes));
+    // setNotes 会返回「重新定位失败」的批注 id，回写到 state，批注页的「失效」才有内容
+    const orphans = fy.api.setNotes(cleanNotes(state.notes));
+    if (Array.isArray(orphans) && orphans.length) {
+      const lost = new Set(orphans);
+      state.notes.forEach((n) => { n._orphan = lost.has(n.id); });
+    }
     if (fy.api.setTheme) fy.api.setTheme(document.documentElement.dataset.theme || 'light');
     applyHomeProgress();
     renderBookmarks();
     syncRailFill();
 
+    // 恢复阅读位置期间，暂时不把「程序化滚动」当成用户位置保存（否则会把 clamped 值写回去）
+    let restoring = true;
+    let suppressUntil = 0;
+    const suppressSaves = () => { suppressUntil = Date.now() + 350; };
+    const savingLocked = () => restoring || Date.now() < suppressUntil;
+
     fy.host = {
       onSelection(info) { showBubble(info); },
-      onSelectionClear() { hideBubble(); },
+      onSelectionStart() { hideBubble(); },
+      onSelectionClear() { scheduleHideBubble(); },
       onSectionChange(sid) {
         lastSection = sid;
         App.markSideActive(sid);
         expandSideFor(sid);
         if (state.reader) state.reader.sectionTitle = titleOfSection(manifest, sid);
+        if (savingLocked()) return;
         state.progress.read = { ...(state.progress.read || {}), anchor: sid };
+        rememberPosition();
         saveProgressSoon();
       },
       onScroll({ pct, y }) {
@@ -117,32 +176,58 @@ export async function render(params, query) {
         if (bar) bar.style.width = (pct * 100).toFixed(1) + '%';
         const rail = $('#rail-fill');
         if (rail) rail.style.height = (pct * 100).toFixed(1) + '%';
+        syncBubble();
+        if (savingLocked()) return;
         state.progress.read = { ...(state.progress.read || {}), scrollY: y, anchor: lastSection };
-        hideBubble();
+        rememberPosition();
         saveProgressSoon();
       },
       onAnnotationClick(noteId) {
         hideBubble();
         openNoteView(noteId);
       },
+      onSelectionOffset(info) {
+        try { api.clientLog('sel-offset', info).catch(() => {}); } catch (_) {}
+      },
       updateProgress(patch) {
-        Object.assign(state.progress, patch);
-        flushProgress();
+        // 名解「已背」/ 模块「已掌握」走这里：必须把对应字段一起发上去
+        Object.assign(state.progress, patch || {});
+        flushProgress(patch);
       },
     };
 
-    // 记忆阅读位置：先瞬间跳到上次的位置，确认到位了再显示（避免闪一下封面）
+    // ---------------- 恢复阅读位置 ----------------
     const wantSection = query.get('s');
     const wantEl = query.get('el');
     const wantQ = query.get('q');
     const wantNote = query.get('note');
+    const mem = lastPositions.get(id);
+    const fresh = mem && Date.now() - mem.at < POSITION_TTL ? mem : null;
+    // 从批注/刷题返回：用本次会话刚记下的位置，不等服务端落盘
+    if (fresh && !wantSection && !wantEl && !wantQ && !wantNote) {
+      state.progress.read = {
+        ...(state.progress.read || {}),
+        scrollY: fresh.y,
+        anchor: fresh.anchor || (state.progress.read || {}).anchor,
+      };
+    }
     const read = state.progress.read || {};
-    const selected = fy.api.selectCourseSection?.(wantSection);
+    // 只有真的带 ?s= 时才切课程视图；传 null 有的存档会返回 truthy，导致位置被当成 0
+    const selected = wantSection ? fy.api.selectCourseSection?.(wantSection) : false;
     if (selected) App.markSideActive(selected);
     const savedY = selected ? 0 : read.scrollY;
-    const target = wantEl || wantQ ? 0 : Math.max(0, savedY || 0);
-    let tries = 0;
+    let target = (wantEl || wantQ || wantNote) ? 0 : Math.max(0, Number(savedY) || 0);
+    // 章节 + 章节内偏移：换缩放/上方内容重排后仍能落回同一段
+    if (!wantSection && !wantEl && !wantQ && !wantNote && read.anchor && Number.isFinite(Number(read.offset))) {
+      const top = sectionTop(read.anchor);
+      if (top != null) target = Math.max(0, top + Number(read.offset));
+    }
+
+    const startedAt = Date.now();
+    const DEADLINE = 3000;
+    let finished = false;
     let shown = false;
+
     const show = () => {
       if (shown || !iframe) return;
       shown = true;
@@ -150,46 +235,147 @@ export async function render(params, query) {
       if (veil) veil.remove();
       iframe.style.visibility = 'visible';
       iframe.style.opacity = '1';
+      // WKWebView 在 pageZoom≠1 或父层带合成滤镜时，iframe 的滚轮偶尔会被吞掉。
+      // 先让浏览器按默认行为滚；80ms 后 scrollY 仍没变才手动补一次，不与原生滚动叠加。
+      if (!iframe.dataset.wheelFix) {
+        iframe.dataset.wheelFix = '1';
+        let wheelTimer = 0;
+        let wheelSawScroll = false;
+        // 原生滚动到底有没有发生，要以 scroll 事件为准；
+        // 只看 scrollY 会被平滑滚动/合成滚动骗到，80ms 后再补一次会把选区带跑。
+        w.addEventListener('scroll', () => { wheelSawScroll = true; }, { passive: true });
+        w.addEventListener('wheel', (ev) => {
+          if (ev.ctrlKey || ev.metaKey || !ev.deltaY) return;
+          const sel = w.getSelection();
+          if (sel && !sel.isCollapsed) return;
+          clearTimeout(wheelTimer);
+          const before = w.scrollY;
+          wheelSawScroll = false;
+          wheelTimer = setTimeout(() => {
+            if (!iframe || wheelSawScroll || Math.abs(w.scrollY - before) > 1) return;
+            const cur = w.getSelection();
+            if (cur && !cur.isCollapsed) return;
+            w.scrollBy(0, ev.deltaY);
+            try { api.clientLog('wheel-fallback', { before, after: w.scrollY, delta: ev.deltaY }).catch(() => {}); } catch (_) {}
+          }, 220);
+        }, { passive: true });
+        // 开始拖选/点击时取消待执行的补滚，避免拖到一半页面又动一下
+        ['pointerdown', 'mousedown', 'touchstart'].forEach((evt) =>
+          w.addEventListener(evt, () => clearTimeout(wheelTimer), { passive: true }));
+      }
       if (wantEl) fy.api.gotoElement(wantEl);
       else if (wantQ) fy.api.scrollToText(wantQ, wantSection || '');
       if (wantSection) expandSideFor(wantSection);
       syncRailFill();
+      // WKWebView 在 iframe 被遮住/离屏时滚动后偶尔不重绘，显示出来是一片空白。
+      // 显示后再把当前位置滚一次，并触发一次合成层刷新。
+      if (!wantEl && !wantQ && !wantSection && !wantNote) {
+        const yNow = fy.api.scrollTop ? fy.api.scrollTop() : null;
+        requestAnimationFrame(() => {
+          if (!iframe) return;
+          if (yNow != null) fy.api.scrollToY(yNow);
+          iframe.style.transform = 'translateZ(0)';
+          requestAnimationFrame(() => { if (iframe) iframe.style.transform = ''; });
+        });
+      }
     };
-    const restore = () => {
-      if (!iframe) return;
+
+    const finish = ({ save = true } = {}) => {
+      if (finished) return;
+      finished = true;
+      const cur = fy.api.currentSection ? fy.api.currentSection() : '';
+      if (cur) lastSection = cur;
+      const y = fy.api.scrollTop ? fy.api.scrollTop() : 0;
+      if (save) {
+        const anchor = cur || read.anchor || '';
+        state.progress.read = {
+          ...(state.progress.read || {}),
+          scrollY: y,
+          anchor,
+          offset: sectionOffset(anchor, y),
+        };
+        rememberPosition();
+        saveProgressSoon(); // 写入的是真实到达的位置，不是 clamped 值
+      }
+      if (cur) {
+        App.markSideActive(cur);
+        expandSideFor(cur);
+        if (state.reader) state.reader.sectionTitle = titleOfSection(manifest, cur);
+      }
+      // 诊断：失败时能用 server.log 还原「目标/实际/等待多久」
+      try {
+        api.clientLog('reader-restore', {
+          id, target: Math.round(target), y: Math.round(y),
+          anchor: (cur || read.anchor || ''), waited: Date.now() - startedAt,
+          save: !!save, max: fy.api.scrollMax ? fy.api.scrollMax() : null,
+        }).catch(() => {});
+      } catch (_) {}
+      show();
+      restoring = false;
+      suppressSaves();
+    };
+
+    const attempt = () => {
+      if (!iframe || finished) return;
+      // 明确跳章节：直接按章节定位
       if (wantSection && !wantEl && !wantQ) {
         fy.api.goto(wantSection);
-        requestAnimationFrame(show);
+        requestAnimationFrame(() => finish({ save: false }));
+        return;
+      }
+      // 跳元素/搜索词/批注：先显示，位置交给 show() 里的精确定位
+      if (wantEl || wantQ || wantNote) {
+        finish({ save: false });
+        return;
+      }
+      // 没记到像素位置时，用章节锚点兜底（不要再 scrollToY(0) 把 goto 覆盖掉）
+      if (target <= 40) {
+        if (read.anchor) { try { fy.api.goto(read.anchor); } catch (_) {} }
+        else fy.api.scrollToY(0);
+        requestAnimationFrame(() => finish({ save: false }));
+        return;
+      }
+      const max = fy.api.scrollMax ? fy.api.scrollMax() : 0;
+      // 少数情况下隐藏/切换中的 iframe 会报 max=0（不是真的没内容）：别为它等到超时
+      if (max <= 0 && Date.now() - startedAt > 400) {
+        fy.api.scrollToY(target);
+        requestAnimationFrame(() => finish({ save: false }));
+        return;
+      }
+      // 内容（图片/字体）还没撑开时，等它够高再滚；旧实现 360ms 后就放弃并显示顶部
+      if (max + 6 < target && Date.now() - startedAt < DEADLINE) {
+        setTimeout(attempt, 60);
+        return;
+      }
+      if (max + 6 < target) {
+        // 等到超时仍不够高：退到章节开头，至少不是封面；绝不把 clamped 值写回
+        if (read.anchor) { try { fy.api.goto(read.anchor); } catch (_) {} }
+        requestAnimationFrame(() => finish({ save: false }));
         return;
       }
       fy.api.scrollToY(target);
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          const y = fy.api.scrollTop ? fy.api.scrollTop() : target;
-          if (target > 40 && Math.abs(y - target) > 6 && tries++ < 8) {
-            setTimeout(restore, 45);
-            return;
-          }
-          show();
-        })
-      );
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (!iframe || finished) return;
+        const y = fy.api.scrollTop ? fy.api.scrollTop() : target;
+        if (Math.abs(y - target) > 8 && Date.now() - startedAt < DEADLINE) {
+          setTimeout(attempt, 80);
+          return;
+        }
+        finish();
+      }));
     };
-    setTimeout(restore, 40);
-    setTimeout(show, 1200); // 兜底：内容异常时也要看得见
+
+    setTimeout(attempt, 60);
+    setTimeout(show, 2000); // 兜底：内容异常时也要看得见（后台仍会继续尝试到 3s）
     if (wantNote) {
       setTimeout(() => {
+        if (!iframe) return;
         const ok = fy.api.focusNote(wantNote);
         if (ok) openNoteView(wantNote);
         else toast('这条批注的原文位置已失效', 'bad');
-      }, 200);
+        suppressSaves();
+      }, 260);
     }
-    // 恢复滚动后再校准当前小节（AI 提问要靠它带上上下文）
-    setTimeout(() => {
-      if (!state.reader) return;
-      const cur = fy.api.currentSection ? fy.api.currentSection() : '';
-      const t = titleOfSection(manifest, cur);
-      if (t) state.reader.sectionTitle = t;
-    }, 400);
   };
 
   iframe.addEventListener('load', () => {
@@ -343,20 +529,89 @@ function applyHomeProgress() {
 }
 
 /* ---------------------------------------------------------------- 选区气泡 */
+function selectionRect() {
+  try {
+    const w = iframe && iframe.contentWindow;
+    const sel = w && w.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+    const r = sel.getRangeAt(0).getBoundingClientRect();
+    if (!r || (!r.width && !r.height)) return null;
+    return r;
+  } catch (_) {
+    return null;
+  }
+}
+
+function positionBubble(b, rect) {
+  if (!b || !iframe || !rect) return;
+  const fr = iframe.getBoundingClientRect();
+  const bw = b.offsetWidth || 240;
+  const bh = b.offsetHeight || 34;
+  let left = fr.left + rect.left + rect.width / 2;
+  left = Math.max(bw / 2 + 8, Math.min(left, window.innerWidth - bw / 2 - 8));
+  // CSS 是 translate(-50%,-100%)，top 是气泡的底边
+  let bottom = fr.top + rect.top - 8;
+  if (bottom - bh < 58) bottom = fr.top + rect.bottom + 12 + bh; // 上方放不下就放选区下面
+  bottom = Math.max(bh + 8, Math.min(bottom, window.innerHeight - 8));
+  b.style.left = left + 'px';
+  b.style.top = bottom + 'px';
+}
+
+function syncBubble() {
+  if (!bubble) return;
+  const r = selectionRect();
+  if (!r) { scheduleHideBubble(); return; }
+  positionBubble(bubble, r);
+}
+
+function scheduleHideBubble(delay = 180) {
+  clearTimeout(bubbleHideTimer);
+  bubbleHideTimer = setTimeout(() => {
+    if (!bubble) return;
+    if (bubbleHeld) { scheduleHideBubble(300); return; }
+    if (selectionRect()) return; // 选区还在就别移除（滚动/重排后继续可用）
+    if (bubble.matches(':hover')) { scheduleHideBubble(400); return; }
+    hideBubble();
+  }, delay);
+}
+
 function showBubble(info) {
-  hideBubble();
+  if (!info || !iframe) return;
+  clearTimeout(bubbleHideTimer);
+  const same = bubble && pendingSel && info.anchor && pendingSel.anchor
+    && info.anchor.start === pendingSel.anchor.start
+    && info.anchor.end === pendingSel.anchor.end;
   pendingSel = info;
+  if (same && bubble) {
+    // 同样的选区重复上报（mouseup + selectionchange 各一次）：只挪位置，不重建
+    positionBubble(bubble, info.rect || selectionRect());
+    return;
+  }
+  hideBubble();
   const rect = iframe.getBoundingClientRect();
   const b = document.createElement('div');
   b.className = 'selbubble';
-  b.innerHTML = `<button data-b="note">✎ 批注</button>
-    <button class="ai" data-b="ai">✦ 问 DeepSeek</button>
-    <button data-b="find">🔎 站内查</button>`;
+  b.innerHTML = `<button data-b="note"><svg class="ico" viewBox="0 0 16 16"><use href="#i-pencil"/></svg>批注</button>
+    <button class="ai" data-b="ai"><svg class="ico" viewBox="0 0 16 16"><use href="#i-sparkle"/></svg>问 DeepSeek</button>
+    <button data-b="find"><svg class="ico" viewBox="0 0 16 16"><use href="#i-search"/></svg>站内查</button>`;
   b.style.left = rect.left + info.rect.left + info.rect.width / 2 + 'px';
   b.style.top = rect.top + info.rect.top - 8 + 'px';
   document.body.appendChild(b);
   bubble = b;
-  b.addEventListener('mousedown', (e) => e.preventDefault());
+  positionBubble(b, info.rect || selectionRect());
+  requestAnimationFrame(() => { if (bubble === b) positionBubble(b, selectionRect() || info.rect); });
+  // 点气泡时不要丢选区：mousedown preventDefault，并临时锁住“选区清了就移除气泡”
+  b.addEventListener('mousedown', (e) => {
+    bubbleHeld = true;
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  b.addEventListener('mouseup', () => {
+    setTimeout(() => { bubbleHeld = false; }, 300);
+  });
+  b.addEventListener('mouseleave', () => {
+    if (!bubbleHeld) scheduleHideBubble(80);
+  });
   b.querySelectorAll('[data-b]').forEach((btn) => {
     btn.onclick = async () => {
       const act = btn.dataset.b;
@@ -378,6 +633,8 @@ function showBubble(info) {
 }
 
 function hideBubble() {
+  clearTimeout(bubbleHideTimer);
+  bubbleHeld = false;
   if (bubble) {
     bubble.remove();
     bubble = null;
@@ -528,11 +785,11 @@ export async function deleteNote(noteId) {
 }
 
 /* ---------------------------------------------------------------- 进度 */
-async function flushProgress() {
+async function flushProgress(patch) {
   if (!currentId) return;
-  const read = state.progress.read || {};
+  const body = patch && typeof patch === 'object' ? patch : { read: (state.progress && state.progress.read) || {} };
   try {
-    await api.putProgress(currentId, { read });
+    await api.putProgress(currentId, body);
   } catch (_) {}
 }
 
@@ -540,11 +797,30 @@ export function destroy() {
   hideBubble();
   closeDrawer();
   if (currentId) {
-    const secs = Math.round((Date.now() - enteredAt) / 1000);
-    flushProgress();
-    if (secs > 3) {
-      api.putProgress(currentId, { stats: { seconds: ((state.progress.stats && state.progress.stats.seconds) || 0) + secs } }).catch(() => {});
+    // 先抓「此刻」的真实位置：state.progress 可能还停在 900ms 防抖之前
+    if (state.reader && state.reader.fy && state.reader.fy.api) {
+      if (!state.progress) state.progress = {};
+      const api = state.reader.fy.api;
+      const y = api.scrollTop ? api.scrollTop() : 0;
+      const anchor = api.currentSection ? api.currentSection() : ((state.progress.read && state.progress.read.anchor) || lastSection);
+      const offset = sectionOffset(anchor || '', y);
+      state.progress.read = { ...(state.progress.read || {}), scrollY: y, anchor: anchor || '', offset };
+      lastPositions.set(currentId, { y, anchor: anchor || '', offset, at: Date.now() });
     }
+    const secs = Math.round((Date.now() - enteredAt) / 1000);
+    try {
+      api.clientLog('reader-leave', {
+        id: currentId,
+        y: Math.round((state.progress.read && state.progress.read.scrollY) || 0),
+        anchor: (state.progress.read && state.progress.read.anchor) || '',
+      }).catch(() => {});
+    } catch (_) {}
+    // 阅读位置与时长合并成一次写入，避免两次 PUT 互相覆盖
+    const patch = { read: (state.progress && state.progress.read) || {} };
+    if (secs > 3) {
+      patch.stats = { seconds: ((state.progress.stats && state.progress.stats.seconds) || 0) + secs };
+    }
+    api.putProgress(currentId, patch).catch(() => {});
   }
   state.reader = null;
   iframe = null;

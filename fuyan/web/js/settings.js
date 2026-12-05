@@ -1,5 +1,5 @@
 /* 再捞我一下 · 设置 */
-import { state, $, esc, toast, confirmDialog, fmtDate } from './core.js';
+import { state, $, esc, toast, confirmDialog } from './core.js';
 import { api } from './api.js';
 import { App } from './app.js';
 
@@ -11,12 +11,12 @@ export async function render() {
   cfg = r.config;
   const hasKey = r.hasKey;
   state.aiReady = !!hasKey;
-  App.setCrumbs(`<b>设置</b>`);
+  App.setCrumbs(`<b>再捞我一下</b>`);
   const main = $('#main');
   main.className = 'main scroll';
   main.innerHTML = `<div class="wrap">
     <div class="lib-hero" style="padding-bottom:8px"><h1>设置</h1>
-      <p>DeepSeek 用你当前的账号扣费；夸克网盘走本机已有的授权链路。</p></div>
+      <p>DeepSeek 用你当前的账号扣费；Key 只保存在本机数据目录里。</p></div>
     <div class="set-grid">
 
       <div class="card">
@@ -48,31 +48,21 @@ export async function render() {
         <label class="field"><span>archives.json 地址</span>
           <input id="catalog-url" type="text" placeholder="https://raw.githubusercontent.com/<你的账号>/<仓库>/main/archives.json" value="${esc((cfg.archives && cfg.archives.catalogUrl) || '')}">
         </label>
-        <div class="btns"><button class="btn primary" id="catalog-save">保存</button>
+        <div class="btns"><button class="btn" id="catalog-save">保存</button>
           <button class="btn" id="catalog-check">测试读取</button></div>
         <div id="catalog-state" class="small muted" style="margin-top:10px"></div>
       </div>
 
       <div class="card">
-        <h3>夸克网盘（作者通道）</h3>
-        <p class="hint">这是你自己账号的「作者通道」：把存档包放到网盘「${esc((cfg.quark && cfg.quark.transferDir) || 'dsh传输')}」就能自己取回；同名文件更新后软件会提示。普通用户用 GitHub / 本地包即可，不需要网盘。</p>
-        <div class="kv"><b>传输目录</b><span>${esc((cfg.quark && cfg.quark.transferDir) || 'dsh传输')}</span></div>
-        <div class="kv"><b>目录 FID</b><span class="mono">${esc((cfg.quark && cfg.quark.fid) || '')}</span></div>
-        <div class="kv"><b>连接状态</b><span id="qk-state"><span class="status-dot"></span> 未检测</span></div>
-        <div class="btns"><button class="btn" id="qk-test">测试连接</button>
-          <button class="btn" id="qk-open">从网盘导入…</button></div>
-      </div>
-
-      <div class="card">
         <h3>软件更新</h3>
-        <p class="hint">填 GitHub 仓库（<code>owner/repo</code>）后，软件会自动拉 <code>version.json</code> 比对；GitHub 上有新版本时，顶栏会出现「⬆ 有更新」。</p>
+        <p class="hint">填 GitHub 仓库（<code>owner/repo</code>）后，软件会自动拉 <code>version.json</code> 比对；GitHub 上有新版本时，顶栏会出现「⬆ 有更新」。Windows 便携版检测到新版本后可下载并重启更新；macOS 版只做检查，请手动替换程序包。</p>
         <label class="field"><span>GitHub 仓库</span>
-          <input id="up-repo" type="text" placeholder="makainuo/fuyan" value="${esc((cfg.update && cfg.update.repo) || '')}">
+          <input id="up-repo" type="text" placeholder="makainuo/zailao-app" value="${esc((cfg.update && cfg.update.repo) || '')}">
           <small>会自动尝试 jsDelivr 与 raw 两个源。</small>
         </label>
         <div class="row" style="gap:10px">
           <label class="field" style="flex:1"><span>分支</span>
-            <input id="up-branch" type="text" placeholder="main" value="${esc((cfg.update && cfg.update.branch) || 'main')}">
+            <input id="up-branch" type="text" placeholder="master" value="${esc((cfg.update && cfg.update.branch) || 'main')}">
           </label>
           <label class="field" style="flex:1"><span>仓库内路径（version.json 所在目录）</span>
             <input id="up-path" type="text" placeholder="fuyan/" value="${esc((cfg.update && cfg.update.path) || '')}">
@@ -83,23 +73,28 @@ export async function render() {
         </label>
         <div class="kv"><b>当前版本</b><span id="up-local">—</span></div>
         <div class="kv"><b>检查结果</b><span id="up-state">未检查</span></div>
-        <div class="btns"><button class="btn primary" id="up-save">保存</button>
+        <div class="btns"><button class="btn" id="up-save">保存</button>
           <button class="btn" id="up-check">检查更新</button>
           <button class="btn primary" id="up-open" hidden>查看更新</button></div>
       </div>
 
       <div class="card">
-        <h3>数据</h3>
-        <p class="hint">存档、批注、做题进度都存在本机 data 目录，可以直接复制备份。</p>
+        <h3>数据与备份</h3>
+        <p class="hint">存档、批注、做题进度都存在本机数据目录。导入替换、删除存档、重置进度之前，软件会自动给对应存档留一份快照。</p>
         <div class="kv"><b>数据目录</b><span class="mono small" id="data-dir">—</span></div>
-        <div class="btns"><button class="btn" id="data-open">打开数据目录</button>
+        <div class="kv"><b>最近备份</b><span id="data-last">—</span></div>
+        <div class="kv"><b>占用</b><span id="data-size">—</span></div>
+        <div id="backup-list" class="small" style="margin:10px 0 4px"></div>
+        <div class="btns"><button class="btn" id="data-open">在访达中打开</button>
+          <button class="btn soft" id="data-backup">立即备份</button>
+          <button class="btn" id="data-clean">清理导入中间产物</button>
           <button class="btn" id="data-export">导出全部存档…</button>
           <button class="btn danger" id="app-quit">退出软件</button></div>
       </div>
 
       <div class="card">
         <h3>各存档进度</h3>
-        <p class="hint">重置只影响做题记录 / 已背标记，批注不会删。</p>
+        <p class="hint">重置只清做题记录、错题、已背标记与学习时长；批注、阅读位置与书签保留，重置前会自动备份。</p>
         <div id="arch-list"></div>
       </div>
 
@@ -114,8 +109,20 @@ export async function render() {
     </div>
   </div>`;
 
+  // 宽屏两列：左（DeepSeek / 数据与备份 / 各存档进度），右（在线 / 更新 / 关于）
+  const grid = main.querySelector('.set-grid');
+  if (grid) {
+    const cards = [...grid.children];
+    const left = document.createElement('div');
+    left.className = 'set-col';
+    const right = document.createElement('div');
+    right.className = 'set-col';
+    const leftIdx = new Set([0, 3, 4]);
+    cards.forEach((c, i) => (leftIdx.has(i) ? left : right).appendChild(c));
+    grid.append(left, right);
+  }
+
   bindAi(r);
-  bindQuark();
   bindCatalog();
   bindUpdate();
   bindData();
@@ -191,24 +198,6 @@ function bindAi(r) {
   };
 }
 
-function bindQuark() {
-  $('#qk-test').onclick = async () => {
-    const box = $('#qk-state');
-    box.innerHTML = '<span class="status-dot"></span> 检测中…';
-    try {
-      const r = await api.quarkStatus();
-      if (r.status.ok) box.innerHTML = `<span class="status-dot ok"></span> 已连接`;
-      else box.innerHTML = `<span class="status-dot bad"></span> ${esc(r.status.message)}`;
-    } catch (e) {
-      box.innerHTML = `<span class="status-dot bad"></span> ${esc(e.message)}`;
-    }
-  };
-  $('#qk-open').onclick = async () => {
-    const lib = await import('./library.js');
-    lib.openQuark();
-  };
-}
-
 function bindUpdate() {
   const draw = (r) => {
     const open = $('#up-open');
@@ -244,21 +233,104 @@ function bindUpdate() {
   };
 }
 
+function fmtBytes(n) {
+  if (!n) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let i = 0; let v = Number(n);
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i += 1; }
+  return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
+}
+
 function bindData() {
-  api.health().then((h) => {
-    $('#data-dir').textContent = h.dataDir;
-    $('#data-dir').dataset.path = h.dataDir;
-  });
+  const setInfo = (info) => {
+    const dir = $('#data-dir');
+    dir.textContent = info.dataDir || '—';
+    dir.dataset.path = info.dataDir || '';
+    const last = $('#data-last');
+    if (last) {
+      last.textContent = info.lastBackup
+        ? `${new Date(info.lastBackup.at).toLocaleString('zh-CN')}（共 ${info.backupCount} 份）`
+        : '还没有备份';
+    }
+    const size = $('#data-size');
+    if (size && info.sizes) {
+      size.textContent = `存档 ${fmtBytes(info.sizes.archivesBytes)} · 学习记录 ${fmtBytes(info.sizes.userBytes)} · 备份 ${fmtBytes(info.sizes.backupsBytes)}`;
+    }
+  };
+  const reasonLabel = (r) => ({
+    daily: '每日自动', manual: '手动', import: '导入前', delete: '删除前',
+    reset: '重置前', 'pre-restore': '恢复前',
+  }[r] || r || '快照');
+
+  const renderBackups = (items) => {
+    const box = $('#backup-list');
+    if (!box) return;
+    const rows = (items || []).slice(0, 8).map((it) => `<div class="kv" style="align-items:center;gap:8px;padding:4px 0">
+      <span style="flex:1;min-width:0">
+        <b style="font-weight:500;color:var(--ink)">${new Date(it.at).toLocaleString('zh-CN')}</b>
+        <small class="muted"> · ${reasonLabel(it.reason)}${it.id ? ' · ' + esc(it.id) : ' · 全部存档'}</small>
+      </span>
+      <button class="btn sm" data-restore="${esc(it.name)}">恢复</button>
+    </div>`).join('');
+    box.innerHTML = rows
+      ? `<div class="muted" style="margin-bottom:4px">快照（最近 ${(items || []).length} 份，恢复前会自动再备份一次）</div>${rows}`
+      : '<div class="muted">还没有快照；点「立即备份」或等下一次导入/删除/重置。</div>';
+    box.querySelectorAll('[data-restore]').forEach((b) => {
+      b.onclick = async () => {
+        const ok = await confirmDialog('恢复这份快照？', '会把快照里的批注、做题进度、阅读位置与书签写回当前数据；覆盖前会自动再存一份。', { okText: '恢复' });
+        if (!ok) return;
+        b.disabled = true; b.textContent = '恢复中…';
+        try {
+          const r = await api.restoreBackup(b.dataset.restore);
+          toast(`已恢复 ${(r.restored || []).length} 个存档的学习记录`, 'ok', 4200);
+          await load();
+          await loadBackups();
+        } catch (e) {
+          toast(e.message || '恢复失败', 'bad');
+          b.disabled = false; b.textContent = '恢复';
+        }
+      };
+    });
+  };
+
+  const loadBackups = () => api.dataBackups().then((r) => renderBackups(r.items)).catch(() => {});
+  const load = () => api.dataInfo().then(setInfo).catch(() => {});
+  load();
+  loadBackups();
+
   $('#data-open').onclick = () => {
     const p = $('#data-dir').dataset.path;
     if (p) api.reveal(p).catch(() => {});
+  };
+  const backup = $('#data-backup');
+  backup.onclick = async () => {
+    backup.disabled = true; backup.textContent = '正在备份…';
+    try {
+      const r = await api.backupNow();
+      toast(`已备份到 backups/auto/${r.name}`, 'ok', 4200);
+      await load();
+      await loadBackups();
+    } catch (e) { toast(e.message || '备份失败', 'bad'); }
+    finally { backup.disabled = false; backup.textContent = '立即备份'; }
+  };
+  const clean = $('#data-clean');
+  clean.onclick = async () => {
+    const ok = await confirmDialog('清理导入中间产物？', '只删除导入 Word/PPT/资料时产生的 converted/ 临时文件；存档、批注、进度都不受影响。', { okText: '清理' });
+    if (!ok) return;
+    clean.disabled = true; clean.textContent = '正在清理…';
+    try {
+      const r = await api.cleanupConverted();
+      toast(`已清理 ${r.entries} 项，释放 ${fmtBytes(r.freedBytes)}`, 'ok', 4200);
+      await load();
+    } catch (e) { toast(e.message || '清理失败', 'bad'); }
+    finally { clean.disabled = false; clean.textContent = '清理导入中间产物'; }
   };
   $('#data-export').onclick = async () => {
     toast('正在逐个导出存档包…', '', 2000);
     for (const a of state.archives) {
       try { await api.exportArchive(a.id); } catch (e) { toast(`${a.title} 导出失败：${e.message}`, 'bad'); }
     }
-    toast('已导出到 data/exports', 'ok', 3200);
+    toast('已导出到数据目录的 exports/', 'ok', 3200);
   };
   $('#app-quit').onclick = async () => {
     const ok = await confirmDialog('退出再捞我一下？', '会关闭本地服务；重新使用请再双击桌面上的「再捞我一下」。', { okText: '退出' });
@@ -280,7 +352,7 @@ function drawArchives() {
   </div>`).join('');
   box.querySelectorAll('[data-reset]').forEach((b) => {
     b.onclick = async () => {
-      const ok = await confirmDialog('重置做题记录？', '这个存档的答题记录、错题、已背标记会清空；批注保留。', { okText: '重置', danger: true });
+      const ok = await confirmDialog('重置做题记录？', '这个存档的答题记录、错题、已背标记与学习时长会清空；批注、阅读位置与书签保留（重置前已自动备份）。', { okText: '重置', danger: true });
       if (!ok) return;
       try {
         await api.resetProgress(b.dataset.reset, 'all');

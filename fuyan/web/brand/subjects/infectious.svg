@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#2b3242" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round">
+  <title>传染病学 · 病原体线描</title>
+  <circle cx="32" cy="32" r="11.5"/>
+  <path d="M32 20.5v-7M32 43.5v7M20.5 32h-7M43.5 32h7M23.9 23.9l-5-5M40.1 40.1l5 5M40.1 23.9l5-5M23.9 40.1l-5 5" stroke-width="2.2" opacity=".85"/>
+  <circle cx="32" cy="12" r="1.8" fill="#2b3242" stroke="none" opacity=".75"/>
+  <circle cx="52" cy="32" r="1.8" fill="#2b3242" stroke="none" opacity=".75"/>
+  <circle cx="32" cy="52" r="1.8" fill="#2b3242" stroke="none" opacity=".75"/>
+  <circle cx="12" cy="32" r="1.8" fill="#2b3242" stroke="none" opacity=".75"/>
+  <circle cx="28" cy="29" r="1.7" fill="#2b3242" stroke="none" opacity=".6"/>
+  <circle cx="36" cy="35" r="1.7" fill="#2b3242" stroke="none" opacity=".6"/>
+  <circle cx="29" cy="37" r="1.3" fill="#2b3242" stroke="none" opacity=".5"/>
+</svg>

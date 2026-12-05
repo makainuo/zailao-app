@@ -1,0 +1,84 @@
+/* ==========================================================================
+   macOS 适配层（在 app.css / theme-b.css 之后加载）
+   - 字体渲染：PingFang 在 1x 屏上更清晰
+   - 滚动条：macOS 覆盖式滚动条太细，这里给一个稳定的细条
+   - 视口高度：用 dvh 兼容 Safari 的工具栏/标签栏
+   - 窄窗口：补一个侧栏开关（macOS 分屏/小窗口时导航不会消失）
+   ========================================================================== */
+
+html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-size-adjust:100%}
+body{font-family:var(--sans)}
+
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{
+  background:color-mix(in srgb,var(--muted) 30%,transparent);
+  border-radius:99px;border:2px solid transparent;background-clip:content-box;
+}
+::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--muted) 55%,transparent);background-clip:content-box}
+::-webkit-scrollbar-corner{background:transparent}
+
+@supports (height:100dvh){
+  .shell{min-height:calc(100dvh - var(--top-h))}
+  .side{height:calc(100dvh - var(--top-h))}
+  .main.scroll{height:calc(100dvh - var(--top-h))}
+  body.reading .shell,body.reading .main{height:calc(100dvh - var(--top-h));min-height:0}
+  .quiz{height:calc(100dvh - var(--top-h))}
+}
+
+/* 窄窗口侧栏开关（app.css 在 <=760px 时把 .side 移出画布） */
+.mac-menu{display:none!important}
+@media (max-width:760px){
+  .mac-menu{display:inline-flex!important}
+  .side{box-shadow:0 18px 50px -22px rgba(15,23,42,.45)}
+}
+.mac-side-mask{
+  position:fixed;left:0;right:0;top:var(--top-h);bottom:0;z-index:60;
+  background:rgba(15,23,42,.30);
+}
+
+/* 阅读器左侧目录：macOS 上窗口更宽，目录标题不要再截断 */
+@media (min-width:761px){
+  body.reading .side{width:var(--side-w);flex:0 0 var(--side-w)}
+}
+/* 目录栏右侧分界线：可拖动调整宽度 */
+.side{border-right:0}
+.side-resizer{
+  flex:0 0 10px;margin-left:-5px;padding:0;border:0;background:transparent;
+  align-self:flex-start;position:sticky;top:var(--top-h);
+  height:calc(100vh - var(--top-h));z-index:65;cursor:col-resize;touch-action:none;
+  -webkit-appearance:none;appearance:none;
+}
+@supports (height:100dvh){.side-resizer{height:calc(100dvh - var(--top-h))}}
+.side-resizer::before{
+  content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;border-radius:2px;
+  background:var(--line-strong);transform:translateX(-50%);transition:width .12s,background .12s;
+}
+.side-resizer:hover::before,.side-resizer:focus-visible::before,.side-resizer.dragging::before{
+  width:3px;background:var(--accent);
+}
+.side-resizer:focus-visible{outline:none}
+.side-resizer::after{
+  content:"";position:absolute;left:50%;top:50%;width:5px;height:28px;border-radius:99px;
+  transform:translate(-50%,-50%);background:var(--accent);opacity:.38;
+  transition:width .12s,height .12s,background .12s,opacity .12s;
+}
+.side-resizer:hover::after,.side-resizer:focus-visible::after,.side-resizer.dragging::after{
+  width:7px;height:34px;background:var(--accent);opacity:.85;
+}
+#side[hidden] + .side-resizer{display:none}
+body.resizing-side{cursor:col-resize!important;user-select:none!important}
+body.resizing-side *{cursor:col-resize!important}
+body.resizing-side iframe{pointer-events:none!important}
+@media (max-width:760px){
+  .side-resizer{display:none!important}
+  .side{border-right:1px solid var(--line)}
+}
+.side a{white-space:normal;line-height:1.45}
+.side .side-sub-item{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.5;padding:5px 6px}
+
+/* 大屏（外接 2560 宽全屏）时不要只留中间一条，给内容更多宽度 */
+@media (min-width:1800px){
+  .wrap{max-width:1320px}
+  .lib-grid{grid-template-columns:repeat(auto-fit,minmax(420px,1fr))}
+}

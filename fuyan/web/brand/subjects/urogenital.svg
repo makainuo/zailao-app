@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#2b3242" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round">
+  <title>泌尿系统 · 双肾、输尿管与膀胱线描</title>
+  <path d="M22 13c-6 0-10.5 5-10.5 12.5 0 7.5 5 14 11 14 4 0 6-2.5 6-6.5 0-3-2.5-4.5-2.5-8.5s2.5-5.5 2.5-8.5c0-1.7-2.5-2.5-6.5-2.5z"/>
+  <path d="M42 13c6 0 10.5 5 10.5 12.5 0 7.5-5 14-11 14-4 0-6-2.5-6-6.5 0-3 2.5-4.5 2.5-8.5s-2.5-5.5-2.5-8.5c0-1.7 2.5-2.5 6.5-2.5z"/>
+  <path d="M27 33c0 5 2 8 5 11M37 33c0 5-2 8-5 11" stroke-width="2" opacity=".75"/>
+  <path d="M25 45c-2.5 2-4 4.5-4 7 0 3 4.5 5 11 5s11-2 11-5c0-2.5-1.5-5-4-7" stroke-width="2.4"/>
+  <circle cx="9" cy="19" r="1.5" fill="#2b3242" stroke="none" opacity=".5"/>
+  <circle cx="55" cy="19" r="1.5" fill="#2b3242" stroke="none" opacity=".5"/>
+</svg>

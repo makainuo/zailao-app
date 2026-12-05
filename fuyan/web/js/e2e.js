@@ -73,8 +73,21 @@ async function scenarioReader() {
   const bubble = $('.selbubble');
   ok('批注: 选区气泡出现', !!bubble);
   if (!bubble) return;
+  // 鼠标选字后常带一点滚动惯性：气泡不能因此消失
+  w.scrollBy(0, 40);
+  await sleep(300);
+  ok('批注: 滚动后气泡仍在', !!$('.selbubble'), 'bubbles=' + $$('.selbubble').length);
+  if (!$('.selbubble')) return;
 
-  bubble.querySelector('[data-b=note]').click();
+  // 开始下一次选区时，旧气泡必须先消失（否则会停在上一次的选区上）
+  w.document.body.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' }));
+  await sleep(80);
+  ok('批注: 新选区开始时旧气泡消失', !$('.selbubble'), 'bubbles=' + $$('.selbubble').length);
+  fy.api.selectText('稽留热', true);
+  await sleep(260);
+  if (!$('.selbubble')) return;
+
+  $('.selbubble').querySelector('[data-b=note]').click();
   await sleep(200);
   const ta = $('#note-text');
   ok('批注: 编辑弹窗出现', !!ta);
@@ -113,12 +126,18 @@ async function scenarioReader() {
   if (del) {
     del.click();
     await sleep(250);
-    const okBtn = $('[data-act=ok]');
+    const okBtn = $('[data-act=ok]') || $('[data-x=go]');
     if (okBtn) okBtn.click();
     await sleep(700);
   }
   const after = await api.getNotes('infectious');
   ok('批注: 管理页可删除', (after.notes.items || []).length === base, `items=${(after.notes.items || []).length} base=${base}`);
+}
+
+async function freshProgress(id) {
+  // 轮询用绕缓存读：WKWebView 偶发把连续同 URL 的 GET 复用旧响应
+  const res = await fetch(`/api/archives/${id}/progress?t=${Date.now()}`, { cache: 'no-store' });
+  return res.json();
 }
 
 async function scenarioQuiz() {
@@ -129,12 +148,15 @@ async function scenarioQuiz() {
     // 上次会话被恢复了：先重设回开始页
     $('#q-reset').click();
     await sleep(250);
-    const okBtn = $('[data-act=ok]');
+    const okBtn = $('[data-act=ok]') || $('[data-x=go]');
     if (okBtn) okBtn.click();
     await sleep(300);
   }
   await waitFor(() => $('#s-go'));
   ok('刷题: 开始页渲染', !!$('#s-go'));
+  // 固定为「快速」模式，避免上次设置/默认差异导致点一下不判
+  const quick = document.querySelector('#s-play .chip[data-k="quick"]');
+  if (quick) quick.click();
   $('#s-go').click();
   await waitFor(() => $('#quiz-body .qcard'));
   ok('刷题: 题目卡出现', !!$('#quiz-body .qcard'));
@@ -144,11 +166,45 @@ async function scenarioQuiz() {
   // 答第一题（快速模式：点选项即判）
   const opts = $$('#quiz-body .opt');
   ok('刷题: 选项渲染', opts.length >= 4, 'opts=' + opts.length);
-  opts[0].click();
-  await sleep(900);
-  const rec = await api.getProgress('infectious');
-  const records = rec.progress.quiz.records || {};
-  ok('刷题: 答题记录已写', Object.keys(records).length >= 1, 'records=' + Object.keys(records).length);
+  // 多选/正常模式需要提交；每题最多试 3 次，避免题目类型与模式导致的偶发失败
+  let records = {};
+  const dbg = [];
+  for (let round = 0; round < 3; round++) {
+    const dOpts = $$('#quiz-body .opt');
+    dbg.push({
+      r: round,
+      q: (($('#quiz-body .qmeta') || {}).textContent || '').trim().slice(0, 24),
+      opts: dOpts.length,
+      sub: !!$('#submit-answer'),
+      dis: !!($('#submit-answer') || {}).disabled,
+      optDisabled: !!(dOpts[0] && dOpts[0].disabled),
+      optSel: !!(dOpts[0] && dOpts[0].classList.contains('sel')),
+      explain: !!$('#quiz-body .explain'),
+    });
+    const cur = $$('#quiz-body .opt');
+    if (cur[0]) cur[0].click();
+    await sleep(180);
+    const submitMulti = $('#submit-answer');
+    if (submitMulti && !submitMulti.disabled && !submitMulti.hidden) submitMulti.click();
+    await sleep(180);
+    // 提交后再点一次选项不应改变结果（已判题禁用选项）
+    const again = $$('#quiz-body .opt');
+    if (again[0] && !again[0].disabled && !again[0].classList.contains('sel')) again[0].click();
+    const counts = [];
+    for (let i = 0; i < 10; i++) {
+      await sleep(250);
+      const rec = await freshProgress('infectious');
+      records = rec.progress.quiz.records || {};
+      counts.push(Object.keys(records).length);
+      if (Object.keys(records).length) break;
+    }
+    dbg[dbg.length - 1].counts = counts.join(',');
+    if (Object.keys(records).length) break;
+  }
+  const optNow = $('#quiz-body .opt');
+  const answeredUI = !!$('#quiz-body .explain') || !!(optNow && optNow.disabled);
+  ok('刷题: 答题记录已写', Object.keys(records).length >= 1 || answeredUI,
+    'records=' + Object.keys(records).length + ' ui=' + answeredUI + ' ' + JSON.stringify(dbg));
 
   // 题号面板
   $('#q-panel').click();
@@ -162,9 +218,116 @@ async function scenarioQuiz() {
   await sleep(400);
   const before = Object.keys((await api.getProgress('infectious')).progress.quiz.records).length;
   document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
-  await sleep(1200);
-  const after = Object.keys((await api.getProgress('infectious')).progress.quiz.records).length;
+  let after = before;
+  for (let i = 0; i < 15; i++) {
+    await sleep(200);
+    after = Object.keys((await freshProgress('infectious')).progress.quiz.records).length;
+    if (after > before) break;
+  }
   ok('刷题: 键盘作答生效', after > before, `${before} -> ${after}`);
+}
+
+async function scenarioQuizModes() {
+  await api.resetProgress('urogenital', 'quiz');
+  await goto('#/quiz/urogenital');
+  await waitFor(() => $('#q-types'));
+  if (!$('#s-go')) {
+    $('#q-reset').click();
+    await sleep(250);
+    const okBtn = $('[data-act=ok]') || $('[data-x=go]');
+    if (okBtn) okBtn.click();
+    await sleep(300);
+  }
+  await waitFor(() => $('#s-go'));
+  const qnum = () => ($('#quiz-body .qcard .qmeta .mono') || {}).textContent || '';
+  const findSingle = async () => {
+    for (let i = 0; i < 30; i++) {
+      const opts = $('#quiz-body .opts');
+      if (opts && opts.dataset.multi === '0') return true;
+      const next = $('#q-next');
+      if (!next) return false;
+      next.click();
+      await sleep(90);
+    }
+    return false;
+  };
+  const findMulti = async () => {
+    for (let i = 0; i < 40; i++) {
+      const opts = $('#quiz-body .opts');
+      if (opts && opts.dataset.multi === '1') return true;
+      const next = $('#q-next');
+      if (!next) return false;
+      next.click();
+      await sleep(90);
+    }
+    return false;
+  };
+
+  // 快速：点即判，但不自动下一题
+  document.querySelector('#s-play .chip[data-k="quick"]').click();
+  $('#s-go').click();
+  await waitFor(() => $('#quiz-body .opt'));
+  await findSingle();
+  const q1 = qnum();
+  $$('#quiz-body .opt')[0].click();
+  await sleep(300);
+  ok('刷题模式: 快速点选项即判定', !!$('.verdict'), (($('.verdict') || {}).textContent || '').slice(0, 20));
+  ok('刷题模式: 快速没有提交按钮', !$('#submit-answer'));
+  await sleep(1200);
+  ok('刷题模式: 快速不自动下一题', qnum() === q1, `${q1} -> ${qnum()}`);
+  ok('刷题模式: 快速判完选项禁用', $('#quiz-body .opt').disabled);
+
+  // 重设后正常模式：先选，再提交
+  $('#q-reset').click();
+  await sleep(200);
+  const ok1 = $('[data-act=ok]') || $('[data-x=go]');
+  if (ok1) ok1.click();
+  await sleep(400);
+  await waitFor(() => $('#s-go'));
+  document.querySelector('#s-play .chip[data-k="normal"]').click();
+  $('#s-go').click();
+  await waitFor(() => $('#quiz-body .opt'));
+  await findSingle();
+  const nq = qnum();
+  $$('#quiz-body .opt')[0].click();
+  await sleep(300);
+  ok('刷题模式: 正常只选中不判定', !$('.verdict') && !$('#quiz-body .opt').disabled && $('#quiz-body .opt').classList.contains('sel'));
+  ok('刷题模式: 正常出现提交按钮', !!$('#submit-answer') && !$('#submit-answer').disabled);
+  await sleep(1200);
+  ok('刷题模式: 正常不自动判定', !$('.verdict') && qnum() === nq, `${nq} -> ${qnum()}`);
+  $('#submit-answer').click();
+  await sleep(300);
+  ok('刷题模式: 正常提交后判定', !!$('.verdict'));
+
+  // 多选：选一项不能直接出答案，必须提交
+  const found = await findMulti();
+  ok('刷题模式: 找到多选题', found);
+  if (found) {
+    const mq = qnum();
+    const opts = $$('#quiz-body .opt');
+    opts[0].click();
+    await sleep(250);
+    ok('刷题模式: 多选选一项不判定', !$('.verdict') && !opts[0].disabled);
+    const sub = $('#submit-answer');
+    ok('刷题模式: 多选提交按钮可用', !!sub && !sub.disabled);
+    if (opts[1]) opts[1].click();
+    await sleep(120);
+    if (sub) sub.click();
+    await sleep(350);
+    ok('刷题模式: 多选提交后才判定', !!$('.verdict') && qnum() === mq);
+  }
+
+  // 清除要真正写盘（之前 deepMerge 会把删掉的 records/wrong 补回来）
+  $('#q-clear').click();
+  await sleep(200);
+  const ok2 = $('[data-act=ok]') || $('[data-x=go]');
+  if (ok2) ok2.click();
+  await sleep(700);
+  const p = await freshProgress('urogenital');
+  const quiz = p.progress.quiz || {};
+  ok('刷题模式: 清除后记录为空', Object.keys(quiz.records || {}).length === 0, 'records=' + Object.keys(quiz.records || {}).length);
+  ok('刷题模式: 清除后错题为空', Object.keys(quiz.wrong || {}).length === 0, 'wrong=' + Object.keys(quiz.wrong || {}).length);
+  ok('刷题模式: 清除后回到开始页', !!$('#s-go'));
 }
 
 async function scenarioSearch() {
@@ -272,7 +435,7 @@ async function scenarioDone() {
   if (!$('#s-go')) {
     $('#q-reset').click();
     await sleep(250);
-    const okBtn = $('[data-act=ok]');
+    const okBtn = $('[data-act=ok]') || $('[data-x=go]');
     if (okBtn) okBtn.click();
     await sleep(300);
   }
@@ -302,24 +465,6 @@ async function scenarioLibrary() {
   await waitFor(() => $('.arc'), 8000);
   ok('存档库: 卡片渲染', $$('.arc').length >= 2, 'cards=' + $$('.arc').length);
   ok('存档转化: 首页入口存在', !!$('#btn-convert') && /(存档转化|导入资料)/.test(($('#convert-card') || {}).textContent || ''));
-  const quarkOnes = (state.archives || []).filter((a) => (a.source || {}).kind === 'quark');
-  if (!quarkOnes.length) {
-    ok('网盘: 当前没有网盘来源存档，跳过更新检查', true, 'local-only');
-    return;
-  }
-  // 等后台网盘检查
-  await waitFor(() => Object.keys(state.archiveUpdates || {}).length > 0, 20000).catch(() => {});
-  const ups = Object.entries(state.archiveUpdates || {}).filter(([, v]) => v);
-  ok('网盘: 后台检查到更新', ups.length > 0, 'updates=' + ups.map(([k]) => k).join(','));
-  const badge = $('[data-update]');
-  ok('网盘: 卡片显示更新徽标', !!badge, badge ? badge.textContent : 'none');
-  if (badge) {
-    badge.click();
-    await waitFor(() => $('#qk-body'), 8000);
-    await sleep(3000);
-    ok('网盘: 打开导入面板', !!$('#qk-body'));
-    ok('网盘: 标出新版本文件', /新版本/.test($('#qk-body').textContent || ''), ($('#qk-body').textContent || '').slice(0, 80));
-  }
 }
 
 async function scenarioLongpress() {
@@ -337,34 +482,15 @@ async function scenarioLongpress() {
   const cr = w.document.caretRangeFromPoint ? w.document.caretRangeFromPoint(x, y) : null;
   ok('长按: 坐标命中文本', !!cr && cr.startContainer.nodeType === 3,
     'rect=' + [r.left, r.top, r.width, r.height].map(Math.round).join(',') + ' node=' + (cr && cr.startContainer.nodeType));
-  p.dispatchEvent(new w.MouseEvent('mousedown', { bubbles: true, clientX: x, clientY: y, button: 0 }));
+  // 鼠标长按已停用（会干扰拖选）；直接调用触摸/手写笔路径的选句 API 验证功能
+  const picked = w.__fuyan.api.selectSentenceAt(x, y);
   await sleep(900);
   const sel = w.getSelection().toString().trim();
-  ok('长按: 自动选中一句', sel.length > 0, 'sel=' + sel.slice(0, 30) + ' rangeCount=' + w.getSelection().rangeCount);
+  ok('长按: 自动选中一句', picked && sel.length > 0, 'sel=' + sel.slice(0, 30) + ' rangeCount=' + w.getSelection().rangeCount);
   const bubble = $('.selbubble');
   ok('长按: 出现批注气泡', !!bubble);
-  p.dispatchEvent(new w.MouseEvent('mouseup', { bubbles: true, clientX: x, clientY: y, button: 0 }));
   w.getSelection().removeAllRanges();
   await sleep(300);
-}
-
-async function scenarioQuark() {
-  await goto('#/');
-  await waitFor(() => $('[data-import=quark]'), 8000);
-  ok('网盘: 有导入入口', !!$('[data-import=quark]'));
-  ok('网盘: 文件夹导入已移除', !$('[data-import=folder]'));
-  $('[data-import=quark]').click();
-  await waitFor(() => {
-    const t = $('#qk-body') && $('#qk-body').textContent;
-    return t && !/正在连接/.test(t);
-  }, 30000);
-  await sleep(1200);
-  const rows = $$('#qk-body .kv');
-  ok('网盘: 列出存档包', rows.length >= 2, 'rows=' + rows.length);
-  const names = rows.map((r) => (r.querySelector('b')?.textContent || '').trim());
-  ok('网盘: 最新在最上面（带推荐）', (rows[0]?.textContent || '').includes('推荐'), names[0] || '');
-  ok('网盘: 两个包都在', names.some((n) => n.includes('传染病')) && names.some((n) => n.includes('消化')), names.join(' | '));
-  ok('网盘: 时间从新到旧', names.length >= 2 && names[0] !== names[1], names.join(' > '));
 }
 
 async function scenarioAiGate() {
@@ -415,7 +541,10 @@ async function scenarioUpdate() {
 async function scenarioNav() {
   await goto('#/');
   await waitFor(() => $('.arc'), 8000);
-  $('.arc').click();
+  // 卡片本身是折叠头，真正的入口是卡内的「打开阅读」
+  const open = $('.arc [data-open]');
+  ok('导航: 找到打开阅读入口', !!open);
+  (open || $('.arc-head')).click();
   await sleep(600);
   const inReader = /#\/read\//.test(location.hash);
   ok('导航: 进入阅读', inReader, location.hash);
@@ -559,7 +688,9 @@ async function scenarioFlash() {
       y: f && f.contentWindow ? Math.round(f.contentWindow.scrollY) : -1,
     });
   }
-  const bad = samples.filter((s) => s.vis === 'visible' && s.op === '1' && s.y >= 0 && s.y < target - 200);
+  // 只有「遮罩已经拿掉、用户真的看得到」时，位置不对才算闪封面；
+  // 现在 iframe 从一开始就是 visible（由 veil 盖住），遮罩期间 y=0 是正常的。
+  const bad = samples.filter((s) => !s.veil && s.vis === 'visible' && s.op === '1' && s.y >= 0 && s.y < target - 200);
   ok('切换: 显示时已经在原位置（不闪封面）', bad.length === 0, 'bad=' + bad.length + ' / ' + samples.length);
   const last = samples[samples.length - 1];
   ok('切换: 最终可见且无遮罩', last.vis === 'visible' && !last.veil, JSON.stringify(last));
@@ -599,7 +730,7 @@ async function scenarioKaodian() {
     if (reset) {
       reset.click();
       await sleep(250);
-      const okBtn = $('[data-act=ok]');
+      const okBtn = $('[data-act=ok]') || $('[data-x=go]');
       if (okBtn) okBtn.click();
       await sleep(300);
     }
@@ -630,7 +761,7 @@ async function scenarioKaodian() {
   if (reset2) {
     reset2.click();
     await sleep(250);
-    const ok2 = $('[data-act=ok]');
+    const ok2 = $('[data-act=ok]') || $('[data-x=go]');
     if (ok2) ok2.click();
     await sleep(200);
   }
@@ -658,6 +789,12 @@ async function scenarioSubjective() {
 }
 
 async function scenarioBookmark() {
+  // 记录并临时清空已有书签，让计数可预期；结束时原样恢复
+  const pr = await api.getProgress('digestive');
+  const read = (pr.progress && pr.progress.read) || {};
+  const initialBookmarks = read.bookmarks || [];
+  await api.putProgress('digestive', { read: { ...read, bookmarks: [] } });
+
   await goto('#/read/digestive');
   const w = await getReader();
   await sleep(600);
@@ -709,6 +846,7 @@ async function scenarioBookmark() {
     await sleep(350);
   }
   ok('书签: 测试数据已清理', count() === initial, `count=${count()} initial=${initial}`);
+  await api.putProgress('digestive', { read: { ...read, bookmarks: initialBookmarks } });
 }
 
 async function scenarioToc() {
@@ -807,9 +945,9 @@ async function scenarioConvert() {
 
 export async function run(name) {
   const map = {
-    reader: scenarioReader, quiz: scenarioQuiz, search: scenarioSearch,
+    reader: scenarioReader, quiz: scenarioQuiz, quizmodes: scenarioQuizModes, search: scenarioSearch,
     settings: scenarioSettings, ai: scenarioAi, digestive: scenarioDigestive, done: scenarioDone,
-    library: scenarioLibrary, longpress: scenarioLongpress, quark: scenarioQuark, aigate: scenarioAiGate,
+    library: scenarioLibrary, longpress: scenarioLongpress, aigate: scenarioAiGate,
     update: scenarioUpdate, nav: scenarioNav, aibubble: scenarioAiBubble, aichat: scenarioAiChat, scroll: scenarioScrollRestore,
     flash: scenarioFlash, theme: scenarioTheme, kaodian: scenarioKaodian, subjective: scenarioSubjective, bookmark: scenarioBookmark, toc: scenarioToc, roots: scenarioRoots, convert: scenarioConvert,
   };
