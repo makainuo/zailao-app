@@ -80,7 +80,13 @@ function search(q) {
     .map((x) => x.it);
 }
 
-const ICON = { section: '📖', heading: '§', note: '✎', question: '▤' };
+const svgIco = (id) => `<svg class="ico" viewBox="0 0 16 16"><use href="#${id}"/></svg>`;
+const ICON = {
+  section: svgIco('i-book'),
+  heading: svgIco('i-list'),
+  note: svgIco('i-pencil'),
+  question: svgIco('i-list'),
+};
 const KIND = { section: '章节', heading: '小节', note: '批注', question: '题目' };
 
 function draw(q) {
@@ -91,7 +97,7 @@ function draw(q) {
     list.innerHTML = `<div class="empty" style="padding:30px">没有找到「${esc(q)}」</div>`;
   } else {
     list.innerHTML = results.map((it, i) => `<div class="cmdk-item ${i === cur ? 'cur' : ''}" data-i="${i}">
-      <span class="ic">${ICON[it.kind] || '·'}</span>
+      <span class="ic">${ICON[it.kind] || svgIco('i-search')}</span>
       <span class="t"><b>${esc(it.title || '')}</b>
         <span>${KIND[it.kind] || ''} · ${markHits(it.text || '', ts, 90)}</span></span>
     </div>`).join('');

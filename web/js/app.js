@@ -1,5 +1,5 @@
 /* 再捞我一下 · 应用入口：路由 + 全局状态装载 */
-import { state, $, esc, applyTheme, toggleTheme, toast, emit, openModal, closeModal } from './core.js';
+import { state, $, esc, applyTheme, toggleTheme, bindSystemTheme, toast, emit, openModal, closeModal } from './core.js';
 import { api } from './api.js';
 import * as library from './library.js';
 import * as reader from './reader.js';
@@ -7,6 +7,7 @@ import * as quiz from './quiz.js';
 import * as notes from './notes.js';
 import * as settings from './settings.js';
 import { openSearch } from './search.js';
+import { initSidebarResize, restoreSidebarWidth } from './sidebar-resize.js';
 
 const views = { library, reader, quiz, notes, settings };
 let current = null;
@@ -90,6 +91,7 @@ export function updateNoteCount() {
 }
 
 export async function reloadArchives() {
+  archiveCache.clear(); // 同名存档被替换后，必须重新拉 manifest/题库
   const r = await api.listArchives();
   state.archives = (r.archives || []).sort((a, b) => {
     const t = String(b.builtAt || '').localeCompare(String(a.builtAt || ''));
@@ -123,13 +125,15 @@ export function setCrumbs(html) {
   $('#crumbs').innerHTML = html;
 }
 
+let routeSeq = 0;
+
 async function route() {
+  const seq = ++routeSeq;
   const { view, params, query } = parseRoute();
   const mod = views[view] || views.library;
-  if (current && current.destroy && current !== mod) {
+  // 任何一次路由切换都先销毁旧视图：同视图重进（quiz/a → quiz/b、重复 go）也要清监听和定时器
+  if (current && current.destroy) {
     try { current.destroy(); } catch (_) {}
-  } else if (current && current === mod && mod.update && view !== 'reader') {
-    // 同视图内切换（如 quiz 题号），交给视图自己处理
   }
   current = mod;
   document.body.classList.toggle('reading', view === 'reader');
@@ -143,9 +147,11 @@ async function route() {
     await mod.render(params, query);
   } catch (e) {
     console.error(e);
+    if (seq !== routeSeq) return;
     main.innerHTML = `<div class="wrap"><div class="empty"><div class="big">出错了</div><p>${esc(e.message || e)}</p>
       <p><button class="btn" onclick="location.hash='#/'">回到存档库</button></p></div></div>`;
   }
+  if (seq !== routeSeq) return; // 已经有更新的路由，别用旧结果覆盖
   updateHeader();
 }
 
@@ -167,7 +173,7 @@ export function renderSide(manifest, activeSectionId) {
       const sid = n.sectionId || '';
       return `<div class="side-item" data-for="${esc(sid)}">
         <a href="#/read/${manifest.id}?s=${encodeURIComponent(sid || n.anchor)}" data-section="${esc(sid)}" class="${sid && sid === activeSectionId ? 'on' : ''}">
-        <span class="no">${esc(n.badge || '·')}</span><span class="t">${esc(n.title)}</span>
+        <span class="no">${esc(n.badge || '')}</span><span class="t">${esc(n.title)}</span>
         ${n.count ? `<span class="n">${n.count}</span>` : ''}</a>
         <div class="side-sub" hidden></div>
       </div>`;
@@ -175,8 +181,8 @@ export function renderSide(manifest, activeSectionId) {
     .join('');
   side.innerHTML = `${items}
     <div class="side-actions">
-      <button class="btn sm" data-side="quiz">▤ 刷题${manifest.quiz && manifest.quiz.total ? `（${manifest.quiz.total}）` : ''}</button>
-      <button class="btn sm" data-side="notes">✎ 批注</button>
+      <button class="btn sm" data-side="quiz"><svg class="ico" viewBox="0 0 16 16"><use href="#i-list"/></svg>刷题${manifest.quiz && manifest.quiz.total ? `（${manifest.quiz.total}）` : ''}</button>
+      <button class="btn sm" data-side="notes"><svg class="ico" viewBox="0 0 16 16"><use href="#i-pencil"/></svg>批注</button>
     </div>
     <div class="side-foot">${esc(manifest.subtitle || '')}<br>v${esc(manifest.version || '')}</div>`;
   arrangeLessonLinks(side, manifest.nav || []);
@@ -245,18 +251,22 @@ export function markSideActive(sectionId) {
 
 /* ---------------------------------------------------------------- 启动 */
 async function boot() {
-  // 主题
+  initSidebarResize();
+  // 主题（auto 时跟随系统切换）
   let theme = 'light';
   try { theme = localStorage.getItem('fuyan.theme') || 'auto'; } catch (_) {}
   applyTheme(theme);
+  bindSystemTheme();
 
   try {
     const cr = await api.getConfig();
     state.config = cr.config;
     state.aiReady = !!cr.hasKey;
+    try { const h = await api.health(); state.version = h.version || ''; } catch (_) {}
     if (state.config && state.config.ui && state.config.ui.theme && !localStorage.getItem('fuyan.theme')) {
       applyTheme(state.config.ui.theme);
     }
+    restoreSidebarWidth();
   } catch (e) {
     console.warn('读取配置失败', e);
   }
@@ -271,9 +281,14 @@ async function boot() {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       openSearch();
+      return;
     }
-    if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); navBack(); }
-    if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); navForward(); }
+    const el = e.target;
+    const typing = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+    if (typing) return;
+    // ⌥⇧←/→ 是「调侧栏宽度」，不能再触发前进/后退
+    if (e.altKey && !e.shiftKey && e.key === 'ArrowLeft') { e.preventDefault(); navBack(); }
+    if (e.altKey && !e.shiftKey && e.key === 'ArrowRight') { e.preventDefault(); navForward(); }
     if (e.key === 'Escape') {
       const cmdk = $('#cmdk');
       if (cmdk && !cmdk.hidden) cmdk.hidden = true;
@@ -328,7 +343,7 @@ async function checkUpdateSoon() {
     if (r && r.ok && r.hasUpdate) {
       btn.hidden = false;
       btn.title = r.message || '有新版本';
-      btn.textContent = `⬆ v${r.remote.version}`;
+      btn.innerHTML = `<svg class="ico" viewBox="0 0 16 16"><use href="#i-up"/></svg><em>v${esc(r.remote.version)}</em>`;
     } else {
       btn.hidden = true;
     }
@@ -343,6 +358,7 @@ export function openUpdateBox(info = updateInfo) {
   const box = openModal(
     `<h3>软件更新</h3>
      <p class="sub">当前 v${esc(local.version || '')}${remote.version ? ` · 远端 v${esc(remote.version)}` : ''}</p>
+     ${r.platform === 'darwin' ? '<div class="note" style="margin-bottom:12px">macOS 版不支持自动安装：检测到新版本时请手动替换程序包。</div>' : ''}
      ${r.ok ? '' : `<div class="note" style="margin-bottom:12px">${esc(r.message || '检查失败')}</div>`}
      ${r.ok && r.hasUpdate ? `<div class="verdict ok" style="margin:0 0 12px"><b>${esc(r.message)}</b></div>` : ''}
      ${remote.notes ? `<div class="note"><b>更新内容</b><br>${esc(remote.notes)}</div>` : ''}
@@ -460,4 +476,30 @@ export const App = {
 };
 
 window.__fuyanApp = App;
-boot();
+
+// Windows 用 Edge 应用窗口打开，快捷键文案换成 Ctrl / Alt；功能键本身两边都监听。
+(() => {
+  if (!/Windows/i.test(navigator.userAgent || '')) return;
+  document.documentElement.dataset.platform = 'win';
+  const back = document.querySelector('#btn-back');
+  const fwd = document.querySelector('#btn-forward');
+  const search = document.querySelector('#btn-search');
+  const kbd = search && search.querySelector('kbd');
+  const resizer = document.querySelector('#side-resizer');
+  if (back) back.title = '后退（Alt+←）';
+  if (fwd) fwd.title = '前进（Alt+→）';
+  if (search) search.title = '全局搜索（Ctrl+K）';
+  if (kbd) kbd.textContent = 'Ctrl K';
+  if (resizer) resizer.title = '拖动调整目录宽度（双击恢复默认；Alt+Shift+←/→ 也可调整）';
+})();
+
+boot().catch((e) => {
+  console.error('启动失败', e);
+  const b = $('#boot');
+  if (b) {
+    b.classList.remove('gone');
+    b.innerHTML = `<div class="boot-mark"><img src="/brand/logo.svg" width="80" height="80" alt=""></div>
+      <div class="boot-text">启动失败</div>
+      <div class="boot-tip">${esc(e.message || e)}<br>可以关掉窗口重新打开；若仍失败请查看数据目录里的 native.log。</div>`;
+  }
+});

@@ -13,11 +13,11 @@ const { spawn } = require('child_process');
 const store = require('./lib/store');
 const archiveLib = require('./lib/archive');
 const ai = require('./lib/ai');
-const quark = require('./lib/quark');
 const updateLib = require('./lib/update');
 const updater = require('./lib/install-update');
 const winps = require('./lib/winps');
 const docconvert = require('./lib/docconvert');
+const backupLib = require('./lib/backup');
 
 const WEB_DIR = path.join(store.APP_ROOT, 'web');
 const VERSION = require('./version.json');
@@ -94,6 +94,19 @@ function readBody(req, limit = 20 * 1024 * 1024) {
   });
 }
 
+function badRequest(message) {
+  const e = new Error(message);
+  e.status = 400;
+  return e;
+}
+
+/** 路由里捕获到的 id 先解码，再按存档 id 白名单校验（拒绝 . / .. / 分隔符） */
+function decodeId(raw) {
+  let v;
+  try { v = decodeURIComponent(raw); } catch (_) { throw badRequest('非法的存档 id'); }
+  try { return store.safeId(v); } catch (e) { throw badRequest(e.message); }
+}
+
 function safeJoin(root, rel) {
   const p = path.resolve(root, '.' + path.sep + (rel || ''));
   if (!p.startsWith(path.resolve(root) + path.sep) && p !== path.resolve(root)) {
@@ -122,7 +135,16 @@ async function sendFile(res, file, { noCache = false } = {}) {
 
 function openExternal(target) {
   try {
-    if (process.platform !== 'win32') return;
+    if (process.platform === 'darwin') {
+      const exists = fs.existsSync(target);
+      const args = exists && fs.statSync(target).isFile() ? ['-R', target] : [target];
+      spawn('open', args, { detached: true, stdio: 'ignore' }).unref();
+      return;
+    }
+    if (process.platform === 'linux') {
+      spawn('xdg-open', [target], { detached: true, stdio: 'ignore' }).unref();
+      return;
+    }
     if (fs.existsSync(target)) {
       const st = fs.statSync(target);
       if (st.isDirectory()) spawn('explorer.exe', [target], { detached: true, stdio: 'ignore' }).unref();
@@ -136,7 +158,7 @@ function openExternal(target) {
 /* ------------------------------------------------------------------ api */
 const api = {
   async health(req, res) {
-    send(res, 200, { ok: true, app: 'fuyan', version: VERSION.version, pid: process.pid, dataDir: store.DATA_DIR });
+    send(res, 200, { ok: true, app: 'fuyan', version: VERSION.version, update: VERSION.update, root: store.APP_ROOT, pid: process.pid, dataDir: store.DATA_DIR });
   },
 
   async getConfig(req, res) {
@@ -241,80 +263,9 @@ const api = {
 
   async resetProgress(req, res, ctx) {
     const body = await readBody(req);
+    try { await backupLib.snapshotArchive(ctx.params.id, 'reset'); } catch (e) { console.warn('[backup] 重置前备份失败：', e.message); }
     const progress = await store.resetProgress(ctx.params.id, body.what);
     send(res, 200, { ok: true, progress });
-  },
-
-  async quarkStatus(req, res) {
-    const cfg = await store.getConfig();
-    const st = await quark.status();
-    send(res, 200, { ok: true, status: st, transferDir: cfg.quark.transferDir });
-  },
-
-  async quarkList(req, res) {
-    const cfg = await store.getConfig();
-    const r = await quark.list(cfg.quark.fid);
-    send(res, 200, { ...r, transferDir: cfg.quark.transferDir });
-  },
-
-  async quarkPull(req, res) {
-    const body = await readBody(req);
-    if (!body.fid) return fail(res, 400, '缺少 fid');
-    const dl = await quark.download({ fid: body.fid, name: body.name });
-    let r;
-    try {
-      r = await archiveLib.importArchive(dl.file, { mode: body.mode || 'replace' });
-    } finally {
-      try { await fsp.rm(dl.dir, { recursive: true, force: true }); } catch (_) {}
-    }
-    // 记录来源，便于之后比对更新
-    const mfile = path.join(store.archivePath(r.id), 'manifest.json');
-    const manifest = await store.readJSON(mfile, r.manifest);
-    manifest.source = {
-      ...(manifest.source || {}),
-      kind: 'quark',
-      quarkFid: body.fid,
-      quarkName: body.name || '',
-      quarkSize: body.size || 0,
-      quarkUpdatedAt: body.updatedAt || '',
-      importedAt: store.nowISO(),
-    };
-    await store.writeJSON(mfile, manifest);
-    send(res, 200, { ok: true, ...r, manifest });
-  },
-
-  async checkArchiveUpdate(req, res, ctx) {
-    const { manifest } = await store.getArchive(ctx.params.id);
-    const src = manifest.source || {};
-    if (src.kind !== 'quark' || !src.quarkName) {
-      return send(res, 200, { ok: true, supported: false, message: '这个存档不是从网盘导入的，无法比对更新' });
-    }
-    const cfg = await store.getConfig();
-    const r = await quark.list(cfg.quark.fid);
-    if (!r.ok) return send(res, 200, { ok: false, supported: true, message: r.message });
-    // 网盘重名上传会变成 xxx(1).zip；导出名里带存档 id，也一起认
-    const norm = (n) => String(n || '').replace(/\s*\(\d+\)(?=\.)/, '');
-    const want = norm(src.quarkName);
-    const sameBase = (n) => norm(n) === want;
-    const sameId = (n) => n.includes('_' + ctx.params.id + '.zip') || n.includes('_' + ctx.params.id + '.fuyan');
-    let cands = r.files.filter((f) => sameBase(f.name) || sameId(f.name));
-    if (!cands.length) cands = r.files.filter((f) => f.name === src.quarkName);
-    if (!cands.length) {
-      return send(res, 200, { ok: true, supported: true, hasUpdate: false, missing: true, message: '网盘里已找不到这个文件' });
-    }
-    cands.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
-    const remote = cands[0];
-    const sizeChanged = Number(remote.size) !== Number(src.quarkSize || 0);
-    const timeChanged = String(remote.updatedAt || '') !== String(src.quarkUpdatedAt || '');
-    send(res, 200, {
-      ok: true,
-      supported: true,
-      hasUpdate: sizeChanged || timeChanged,
-      remote,
-      candidates: cands.length,
-      local: { size: src.quarkSize, updatedAt: src.quarkUpdatedAt },
-      message: sizeChanged || timeChanged ? '网盘上的这个存档已更新' : '网盘上的存档就是最新版',
-    });
   },
 
   async aiChat(req, res) {
@@ -372,7 +323,7 @@ const api = {
 
   async appUpdate(req, res) {
     const r = await updateLib.check();
-    send(res, 200, { ...r, canInstall: r.hasUpdate && updater.supports(r.remote) });
+    send(res, 200, { ...r, canInstall: r.hasUpdate && updater.supports(r.remote), platform: process.platform });
   },
 
   async appUpdateStatus(req, res) {
@@ -444,29 +395,41 @@ const api = {
     send(res, 200, { ok: true, configured: true, url, source: used, updatedAt: data.updatedAt || '', items });
   },
 
-  /** 发布到网盘（作者通道）：导出 zip → 上传 → 同名旧版本移进「旧测试」 */
-  async publishArchive(req, res, ctx) {
-    const { manifest } = await store.getArchive(ctx.params.id);
-    const cfg = await store.getConfig();
-    const zip = await archiveLib.exportArchive(ctx.params.id);
-    const up = await quark.upload(zip, cfg.quark.fid);
-    let arch = { moved: [], kept: up.fileName };
-    try {
-      arch = await quark.archiveOldVersions(cfg.quark.fid, up.fileName);
-    } catch (e) {
-      arch.error = e.message;
-    }
-    send(res, 200, {
-      ok: true,
-      id: ctx.params.id,
-      title: manifest.title,
-      version: manifest.version,
-      file: up.fileName,
-      size: up.size,
-      kept: arch.kept || up.fileName,
-      moved: arch.moved || [],
-      error: arch.error || '',
-    });
+  /** 客户端诊断（阅读位置恢复等），只写本地 server.log，上限很小 */
+  async clientLog(req, res) {
+    const body = await readBody(req, 4096);
+    const event = String(body.event || '').slice(0, 80);
+    const data = JSON.stringify(body.data || {}).slice(0, 1200);
+    if (event) console.log(`[client] ${event} ${data}`);
+    send(res, 200, { ok: true });
+  },
+
+  async dataInfo(req, res) {
+    send(res, 200, { ok: true, ...(await backupLib.info()) });
+  },
+
+  async dataBackup(req, res) {
+    const r = await backupLib.snapshotAll('manual');
+    send(res, 200, { ok: true, ...r });
+  },
+
+  async dataBackups(req, res) {
+    send(res, 200, { ok: true, items: await backupLib.list() });
+  },
+
+  async dataRestore(req, res) {
+    const body = await readBody(req);
+    if (!body.name) return fail(res, 400, '缺少备份名');
+    const r = await backupLib.restore(body.name);
+    send(res, 200, { ok: true, ...r });
+  },
+
+  async dataCleanup(req, res) {
+    const body = await readBody(req);
+    const what = body.what || 'converted';
+    if (what !== 'converted') return fail(res, 400, '不支持的清理项');
+    const r = await backupLib.cleanupConverted();
+    send(res, 200, { ok: true, ...r });
   },
 
   async reveal(req, res) {
@@ -495,7 +458,6 @@ const ROUTES = [
   ['POST', /^\/api\/archives\/pick$/, api.pickAndImport],
   ['POST', /^\/api\/convert\/pick$/, api.convertPick],
   ['POST', /^\/api\/convert$/, api.convertPath],
-  ['POST', /^\/api\/archives\/([\w.-]+)\/publish$/, api.publishArchive],
   ['GET', /^\/api\/archives\/([\w.-]+)$/, api.getArchive],
   ['DELETE', /^\/api\/archives\/([\w.-]+)$/, api.deleteArchive],
   ['GET', /^\/api\/archives\/([\w.-]+)\/questions$/, api.getQuestions],
@@ -507,12 +469,14 @@ const ROUTES = [
   ['GET', /^\/api\/archives\/([\w.-]+)\/progress$/, api.getProgress],
   ['PUT', /^\/api\/archives\/([\w.-]+)\/progress$/, api.putProgress],
   ['POST', /^\/api\/archives\/([\w.-]+)\/reset$/, api.resetProgress],
-  ['POST', /^\/api\/archives\/([\w.-]+)\/check-update$/, api.checkArchiveUpdate],
-  ['GET', /^\/api\/quark\/status$/, api.quarkStatus],
-  ['GET', /^\/api\/quark\/list$/, api.quarkList],
-  ['POST', /^\/api\/quark\/pull$/, api.quarkPull],
   ['POST', /^\/api\/ai\/chat$/, api.aiChat],
   ['POST', /^\/api\/ai\/test$/, api.aiTest],
+  ['POST', /^\/api\/client-log$/, api.clientLog],
+  ['GET', /^\/api\/data\/info$/, api.dataInfo],
+  ['GET', /^\/api\/data\/backups$/, api.dataBackups],
+  ['POST', /^\/api\/data\/backup$/, api.dataBackup],
+  ['POST', /^\/api\/data\/restore$/, api.dataRestore],
+  ['POST', /^\/api\/data\/cleanup$/, api.dataCleanup],
   ['GET', /^\/api\/app\/update$/, api.appUpdate],
   ['GET', /^\/api\/app\/update\/status$/, api.appUpdateStatus],
   ['POST', /^\/api\/app\/update\/download$/, api.appUpdateDownload],
@@ -522,21 +486,24 @@ const ROUTES = [
   ['POST', /^\/api\/open-external$/, api.openExternal],
 ];
 
-function matchRoute(method, pathname) {
+function matchRoute(method, rawPath) {
   for (const [m, re, fn] of ROUTES) {
     if (m !== method) continue;
-    const mt = re.exec(pathname);
-    if (mt) return { fn, params: { id: mt[1] ? decodeURIComponent(mt[1]) : undefined } };
+    const mt = re.exec(rawPath);
+    if (!mt) continue;
+    return { fn, params: { id: mt[1] === undefined ? undefined : decodeId(mt[1]) } };
   }
   return null;
 }
 
 const server = http.createServer(async (req, res) => {
   const started = Date.now();
+  let rawPath = '/';
   let pathname = '/';
   try {
     const u = new URL(req.url, 'http://127.0.0.1');
-    pathname = decodeURIComponent(u.pathname);
+    rawPath = u.pathname;                       // 未解码：路由匹配只用它，避免 %2e%2e 绕过
+    pathname = decodeURIComponent(rawPath);     // 已解码：只给静态文件/存档资源用
   } catch (_) {}
 
   res.on('finish', () => {
@@ -547,32 +514,46 @@ const server = http.createServer(async (req, res) => {
 
   try {
     // 1) API
-    if (pathname.startsWith('/api/')) {
-      const route = matchRoute(req.method, pathname);
+    if (rawPath.startsWith('/api/')) {
+      // 写操作要求前端自定义头：跨站表单/页面无法伪造，挡掉本机 CSRF
+      if (req.method !== 'GET' && req.headers['x-fuyan-client'] !== '1') {
+        return fail(res, 403, '请在软件内操作');
+      }
+      const route = matchRoute(req.method, rawPath);
       if (!route) return fail(res, 404, '接口不存在: ' + pathname);
       return await route.fn(req, res, { params: route.params });
     }
 
     // 2) 存档内容文档（注入 runtime）
-    let m = /^\/archive\/([\w.-]+)\/content\.html$/.exec(pathname);
+    let m = /^\/archive\/([^/]+)\/content\.html$/.exec(rawPath);
     if (m) {
-      const html = await archiveLib.buildContentDoc(m[1]);
-      const buf = Buffer.from(html, 'utf8');
+      const nonce = archiveLib.newNonce();
+      const doc = await archiveLib.buildContentDoc(decodeId(m[1]), nonce);
+      const buf = Buffer.from(doc.html, 'utf8');
+      // 只放行带 nonce 的 runtime.js：存档里的 <script>、内联事件、javascript: 一律不执行。
+      // sandbox 指令额外禁掉表单提交与顶层跳转，但仍保留 same-origin（阅读器需要访问 contentWindow）。
+      const csp = `script-src 'nonce-${nonce}'; object-src 'none'; base-uri 'none'; form-action 'none'; sandbox allow-scripts allow-same-origin allow-popups`;
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
         'Content-Length': buf.length,
         'Cache-Control': 'no-store',
+        'Content-Security-Policy': csp,
       });
       return res.end(buf);
     }
     // 3) 存档内资源（图片等）
-    m = /^\/archive\/([\w.-]+)\/(.+)$/.exec(pathname);
+    m = /^\/archive\/([^/]+)\/(.+)$/.exec(rawPath);
     if (m) {
-      const file = safeJoin(store.archivePath(m[1]), m[2]);
+      let rel;
+      try { rel = decodeURIComponent(m[2]); } catch (_) { throw badRequest('非法路径'); }
+      const file = safeJoin(store.archivePath(decodeId(m[1])), rel);
       return sendFile(res, file);
     }
 
-    // 4) 静态前端
+    // 4) 未知的 /archive/* 直接 404，不要回落到 SPA
+    if (rawPath.startsWith('/archive/')) return fail(res, 404, '存档资源不存在');
+
+    // 5) 静态前端
     let rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
     let file = safeJoin(WEB_DIR, rel);
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
@@ -581,8 +562,9 @@ const server = http.createServer(async (req, res) => {
     }
     return sendFile(res, file, { noCache: true });
   } catch (e) {
-    console.error('[error]', req.method, pathname, e);
-    if (!res.headersSent) fail(res, 500, e.message || String(e));
+    const status = Number(e.status) || 500;
+    if (status >= 500) console.error('[error]', req.method, pathname, e);
+    if (!res.headersSent) fail(res, status, e.message || String(e));
     else try { res.end(); } catch (_) {}
   }
 });
@@ -625,6 +607,10 @@ function findEdge() {
 }
 
 function openWindow(url) {
+  if (process.platform === 'darwin') {
+    spawn('open', [url], { detached: true, stdio: 'ignore' }).unref();
+    return;
+  }
   const edge = findEdge();
   if (edge) {
     spawn(edge, [`--app=${url}`, '--start-maximized', '--disable-features=Translate'], {
@@ -643,17 +629,18 @@ function openWindow(url) {
   }
 }
 
-/** 已经有一个再捞我一下在跑？返回它的地址 */
+/** 已经有一个「同一份程序」在跑？返回它的地址（root 不同则视为别的副本，不复用） */
 function probeRunning(port) {
   return new Promise((resolve) => {
-    const req = http.get(`http://127.0.0.1:${port}/api/health`, { timeout: 900 }, (res) => {
+    const req = http.get(`http://127.0.0.1:${port}/api/health`, { timeout: 1500 }, (res) => {
       let d = '';
       res.setEncoding('utf8');
       res.on('data', (c) => (d += c));
       res.on('end', () => {
         try {
           const j = JSON.parse(d);
-          resolve(j && j.app === 'fuyan' ? `http://127.0.0.1:${port}` : null);
+          const same = j && j.app === 'fuyan' && j.root === store.APP_ROOT;
+          resolve(same ? `http://127.0.0.1:${port}` : null);
         } catch (_) {
           resolve(null);
         }
@@ -692,6 +679,9 @@ async function main() {
     process.exit(1);
   }
   const url = `http://127.0.0.1:${port}`;
+  backupLib.maybeDaily()
+    .then((r) => { if (r) console.log('[backup] 已生成每日快照：' + r.name); })
+    .catch((e) => console.warn('[backup] 每日快照失败：', e.message));
   await store.writeJSON(path.join(store.DATA_DIR, 'runtime.json'), {
     port,
     url,

@@ -11,7 +11,7 @@ export const state = {
   config: null,
   reader: null, // 当前阅读器实例（供搜索/批注跳转）
   aiReady: false, // 是否已配置可用的 DeepSeek Key
-  archiveUpdates: {}, // 网盘存档更新检查结果
+  version: '',    // 应用版本（来自 /api/health）
 };
 
 const listeners = new Map();
@@ -82,6 +82,64 @@ export function fmtTime(sec) {
   return m > 0 ? `${m} 分 ${s} 秒` : `${s} 秒`;
 }
 
+export function fmtClock(sec) {
+  sec = Math.max(0, Math.round(sec || 0));
+  const p = (n) => String(n).padStart(2, '0');
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return h > 0 ? `${h}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
+}
+
+/**
+ * 很轻的 Markdown 渲染：只做加粗/斜体/行内代码/标题/列表/引用/问答复读。
+ * 先 esc 再套自己的标签，不会引入存档或模型给的 HTML。
+ */
+export function mdLite(text) {
+  const src = String(text == null ? '' : text).replace(/\r\n?/g, '\n').trim();
+  if (!src) return '';
+  const inline = (line) => esc(line)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>');
+  const out = [];
+  let list = '';
+  let para = [];
+  const closeList = () => { if (list) { out.push(`</${list}>`); list = ''; } };
+  const flushPara = () => { if (para.length) { out.push('<p>' + para.map(inline).join('<br>') + '</p>'); para = []; } };
+  for (const raw of src.split('\n')) {
+    const line = raw.replace(/\s+$/, '');
+    if (!line.trim()) { closeList(); flushPara(); continue; }
+    const h = /^(#{1,6})\s+(.+)$/.exec(line);
+    if (h) { closeList(); flushPara(); out.push(`<div class="md-h">${inline(h[2])}</div>`); continue; }
+    const q = /^>\s?(.*)$/.exec(line);
+    if (q) { closeList(); flushPara(); out.push(`<blockquote>${inline(q[1])}</blockquote>`); continue; }
+    const li = /^[-•]\s+(.+)$/.exec(line);
+    if (li) {
+      flushPara();
+      if (list !== 'ul') { closeList(); out.push('<ul>'); list = 'ul'; }
+      out.push(`<li>${inline(li[1])}</li>`);
+      continue;
+    }
+    const ol = /^\d+[.、)]\s+(.+)$/.exec(line);
+    if (ol) {
+      flushPara();
+      if (list !== 'ol') { closeList(); out.push('<ol>'); list = 'ol'; }
+      out.push(`<li>${inline(ol[1])}</li>`);
+      continue;
+    }
+    const qa = /^([问答])\s+(.+)$/.exec(line);
+    if (qa) {
+      closeList(); flushPara();
+      out.push(`<p class="md-qa"><span class="md-tag ${qa[1] === '问' ? 'q' : 'a'}">${qa[1]}</span>${inline(qa[2])}</p>`);
+      continue;
+    }
+    para.push(line);
+  }
+  closeList(); flushPara();
+  return out.join('');
+}
+
 export function fmtDate(iso) {
   if (!iso) return '';
   const d = new Date(iso);
@@ -119,7 +177,8 @@ export function toast(msg, type = '', ms = 2400) {
 
 /* ---------------------------------------------------------------- 弹窗 */
 let modalClose = null;
-export function openModal(html, { onMount, closable = true, wide = false } = {}) {
+let modalAfterClose = null;
+export function openModal(html, { onMount, closable = true, wide = false, onClose } = {}) {
   closeModal();
   const root = $('#modal-root');
   const mask = document.createElement('div');
@@ -135,11 +194,15 @@ export function openModal(html, { onMount, closable = true, wide = false } = {})
     if (e.key === 'Escape' && closable) closeModal();
   };
   document.addEventListener('keydown', onKey);
+  modalAfterClose = typeof onClose === 'function' ? onClose : null;
   modalClose = () => {
     document.removeEventListener('keydown', onKey);
     mask.remove();
     box.remove();
     modalClose = null;
+    const cb = modalAfterClose;
+    modalAfterClose = null;
+    if (cb) { try { cb(); } catch (_) {} }
   };
   if (onMount) onMount(box);
   const first = box.querySelector('textarea,input,button.primary');
@@ -152,15 +215,24 @@ export function closeModal() {
 
 export function confirmDialog(title, message, { okText = '确定', danger = false } = {}) {
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (v) => {
+      if (settled) return;
+      settled = true;
+      closeModal();
+      resolve(v);
+    };
     openModal(
       `<h3>${esc(title)}</h3><p class="sub">${esc(message)}</p>
        <div class="foot"><button class="btn" data-act="cancel">取消</button>
        <button class="btn ${danger ? 'danger' : 'primary'}" data-act="ok">${esc(okText)}</button></div>`,
       {
         onMount(box) {
-          box.querySelector('[data-act=cancel]').onclick = () => { closeModal(); resolve(false); };
-          box.querySelector('[data-act=ok]').onclick = () => { closeModal(); resolve(true); };
+          box.querySelector('[data-act=cancel]').onclick = () => finish(false);
+          box.querySelector('[data-act=ok]').onclick = () => finish(true);
         },
+        // Esc、点遮罩、或被新弹窗顶掉：都按「取消」结算，避免调用方永远 await
+        onClose() { if (!settled) { settled = true; resolve(false); } },
       }
     );
   });
@@ -172,13 +244,33 @@ export function applyTheme(theme) {
     ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
     : theme;
   document.documentElement.dataset.theme = t;
+  // 让原生控件（滚动条、输入框、下拉）跟着一起变，不然深色页面里仍是亮控件
+  document.documentElement.style.colorScheme = t;
   state.theme = t;
   const btn = $('#btn-theme');
-  if (btn) btn.textContent = t === 'dark' ? '☀' : '◐';
+  if (btn) {
+    btn.innerHTML = '<svg class="ico" viewBox="0 0 16 16"><use href="#i-theme"/></svg>';
+    btn.title = t === 'dark' ? '切换到浅色外观' : '切换到深色外观';
+  }
   // 通知阅读器把主题同步进 iframe（存档内容里也有 [data-theme="dark"]）
   try {
     window.dispatchEvent(new CustomEvent('fuyan:theme', { detail: t }));
   } catch (_) {}
+}
+
+let systemThemeBound = false;
+/** auto 主题跟随系统切换；只绑一次 */
+export function bindSystemTheme() {
+  if (systemThemeBound || !window.matchMedia) return;
+  systemThemeBound = true;
+  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  const onChange = () => {
+    let pref = 'auto';
+    try { pref = localStorage.getItem('fuyan.theme') || 'auto'; } catch (_) {}
+    if (pref === 'auto') applyTheme('auto');
+  };
+  if (mq.addEventListener) mq.addEventListener('change', onChange);
+  else if (mq.addListener) mq.addListener(onChange);
 }
 
 export function toggleTheme() {

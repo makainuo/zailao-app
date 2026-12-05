@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#2b3242" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round">
+  <title>通用存档 · 书册线描</title>
+  <path d="M13 15h13c3 0 5 2 5 5v30c0-3-2-5-5-5H13z"/>
+  <path d="M51 15H38c-3 0-5 2-5 5v30c0-3 2-5 5-5h13z"/>
+  <path d="M18 25h7M18 31h7M39 25h7M39 31h7" stroke-width="2.2" opacity=".5"/>
+  <circle cx="47" cy="47" r="1.5" fill="#2b3242" stroke="none" opacity=".5"/>
+</svg>

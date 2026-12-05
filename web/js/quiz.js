@@ -2,7 +2,7 @@
    语义对齐好友的 shauti-app（Kotlin 版）：
    顺序/随机 · 快速/正常/背题 · 全部/未做/做错/已做/收藏 · 题号面板 · 会话断点续刷
    错题 = 曾经错过就一直在（做对不移除） · 重做做错保留记录只重置进度 · 完成页 */
-import { state, $, $$, esc, toast, openModal, closeModal, confirmDialog, debounce, fmtTime } from './core.js';
+import { state, $, $$, esc, toast, openModal, closeModal, confirmDialog, debounce, fmtClock } from './core.js';
 import { api } from './api.js';
 import { App } from './app.js';
 
@@ -32,6 +32,19 @@ let startTs = 0;
 let tickTimer = null;
 
 const saveSoon = debounce(() => saveSession(), 500);
+
+/** 计时 = 本次进入刷题后的累计（S.spentMs） + 本次停留 */
+function elapsedSec() {
+  const spent = Number(S && S.spentMs) || 0;
+  return (spent + (startTs ? Date.now() - startTs : 0)) / 1000;
+}
+function accumulateTime() {
+  if (!S || !startTs) return;
+  const d = Date.now() - startTs;
+  // 超过 6 小时的间隔视为「上次没关」，不计入
+  if (d > 0 && d < 6 * 3600 * 1000) S.spentMs = (Number(S.spentMs) || 0) + d;
+  startTs = Date.now();
+}
 
 /* ---------------------------------------------------------------- 数据 */
 function poolFor(type) {
@@ -87,8 +100,33 @@ function records() {
   return progress.quiz;
 }
 
+function isJudged(q) {
+  return !!(S && S.judged && S.judged[q.id]);
+}
+
+function isStudy() {
+  return !!(S && S.play === 'study');
+}
+
+/** 当前题是否必须先点「提交答案」才判定 */
+function needsSubmit(q) {
+  if (!S || !q || isStudy() || isJudged(q)) return false;
+  if (q.type === 'multi') return true;
+  return S.play === 'normal' && (q.type === 'single' || q.type === 'truefalse');
+}
+
+function canSubmit(q) {
+  if (!S || !q) return false;
+  const a = S.answers ? S.answers[q.id] : undefined;
+  if (q.type === 'multi') return Array.isArray(a) && a.length > 0;
+  if (q.type === 'truefalse') return typeof a === 'boolean';
+  if (q.type === 'single') return typeof a === 'number';
+  return false;
+}
+
 async function saveSession() {
   if (!S || destroyed) return;
+  accumulateTime();
   progress.sessions = progress.sessions || {};
   progress.sessions[S.type] = S;
   try {
@@ -128,7 +166,27 @@ export async function render(params, query) {
   const requested = query?.get('type');
   const type = (types.includes(requested) && requested) || savedTypes.find((t) => types.includes(t)) || types[0];
   S = (progress.sessions && progress.sessions[type]) || null;
-  if (S) S.type = type;
+  if (S) {
+    S.type = type;
+    S.spentMs = Number(S.spentMs) || 0;
+    if (S.spentMs > 6 * 3600 * 1000) S.spentMs = 0; // 旧数据没有 spentMs，别把几天前的时间算进来
+    S.answers = S.answers || {};
+    // 旧版没有 judged：只有 records 才代表真正判过；正常模式/多选的草稿不算
+    if (!S.judged || typeof S.judged !== 'object') {
+      S.judged = {};
+      const rr = (progress.quiz && progress.quiz.records) || {};
+      for (const id of S.order || []) {
+        if (S.answers[id] === undefined) continue;
+        const q = qById(id);
+        if ((q && q.type === 'multi') || S.play === 'normal') {
+          if (rr[id]) S.judged[id] = true;
+        } else {
+          S.judged[id] = true;
+        }
+      }
+    }
+    startTs = S.done ? 0 : Date.now();
+  }
 
   const main = $('#main');
   main.className = 'main';
@@ -143,7 +201,7 @@ export async function render(params, query) {
   window.addEventListener('keydown', onKey);
   tickTimer = setInterval(() => {
     const t = $('#quiz-clock');
-    if (t && startTs && S && !S.done) t.textContent = fmtTime((Date.now() - startTs) / 1000);
+    if (t && S && !S.done) t.textContent = '用时 ' + fmtClock(elapsedSec());
   }, 1000);
 }
 
@@ -157,14 +215,14 @@ function shellHtml(types) {
       <span class="spacer"></span>
       <div class="progress"><i id="q-bar"></i></div>
       <button class="btn sm" id="q-panel">题号</button>
-      <button class="btn sm" id="q-reset">重设</button>
-      <button class="btn sm" id="q-wrong">重做做错</button>
-      <button class="btn sm danger" id="q-clear">清除</button>
+      <button class="btn sm" id="q-reset" title="只重设本轮，不删除答题记录与错题标记">重设</button>
+      <button class="btn sm" id="q-wrong" title="把错题重新排一遍，错题标记保留">重做做错</button>
+      <button class="btn sm danger" id="q-clear" title="清空这个题型的答题记录和错题标记">清除</button>
     </div>
     <div class="quiz-body" id="quiz-body"></div>
     <div class="qnav" id="quiz-nav" hidden>
       <button class="btn" id="q-prev">← 上一题</button>
-      <span class="muted small" id="q-clock">0 秒</span>
+      <span class="muted small" id="q-clock">用时 00:00</span>
       <button class="btn primary" id="q-next">下一题 →</button>
     </div>
   </div>`;
@@ -176,10 +234,13 @@ function bindShell() {
       const type = b.dataset.type;
       $$('#q-types .chip').forEach((x) => x.classList.toggle('on', x === b));
       S = (progress.sessions && progress.sessions[type]) || null;
-      if (S) S.type = type;
+      if (S) {
+        S.type = type;
+        S.spentMs = Number(S.spentMs) || 0;
+        startTs = S.done ? 0 : Date.now();
+      }
       const types = availableTypes();
       if (S && S.order && S.order.length) {
-        startTs = Date.now();
         if (S.done) renderDone();
         else renderQuestion();
       } else {
@@ -194,27 +255,44 @@ function bindShell() {
   $('#q-reset').onclick = async () => {
     if (!S) {
       const types = availableTypes();
-      return renderStart(types, types[0]);
+      return renderStart(types, currentStartType());
     }
-    const ok = await confirmDialog('重设这一轮？', '会清掉当前进度（答题记录保留），回到开始页重新选范围和模式。', { okText: '重设' });
-    if (!ok) return;
-    delete progress.sessions[S.type];
+    const type = S.type;
+    const wrongList = S.filter === 'wrong';
+    const answer = await askReset(type, wrongList);
+    if (!answer.ok) return;
+    delete progress.sessions[type];
+    if (answer.clearWrong) {
+      const r = records();
+      for (const q of poolFor(type)) delete r.wrong[q.id];
+    }
     S = null;
     await persistSessions();
     const types = availableTypes();
-    renderStart(types, types[0]);
+    renderStart(types, types.includes(type) ? type : types[0]);
+    if (answer.clearWrong) toast('已重设并清空本题型错题标记', 'ok');
   };
   $('#q-wrong').onclick = async () => {
-    if (!S) return;
-    const wrongCount = applyFilter(poolFor(S.type), 'wrong').length;
+    const type = S ? S.type : currentStartType();
+    const wrongCount = applyFilter(poolFor(type), 'wrong').length;
     if (!wrongCount) return toast('没有做错的题', 'ok');
     const ok = await confirmDialog('重做做错？', `会把 ${wrongCount} 道错题重新排一遍。原来的答题记录保留，错题标记不会消失。`, { okText: '重做' });
     if (!ok) return;
+    if (!S) {
+      const playChip = document.querySelector('#s-play .chip.on');
+      const play = playChip ? playChip.dataset.k : 'quick';
+      begin(type, { filter: 'wrong', mode: 'seq', play, topic: '', tag: '' });
+      return;
+    }
     S.filter = 'wrong';
     S.mode = 'seq';
+    S.topic = '';
+    S.tag = '';
     S.idx = 0;
     S.answers = {};
+    S.judged = {};
     S.startedAt = Date.now();
+    S.spentMs = 0;
     S.done = false;
     S.order = buildOrder();
     startTs = Date.now();
@@ -222,20 +300,22 @@ function bindShell() {
     renderQuestion();
   };
   $('#q-clear').onclick = async () => {
-    if (!S) return;
+    const type = S ? S.type : currentStartType();
     const ok = await confirmDialog('清除这个题型的记录？', '会清空本存档该题型的答题进度与错题标记（批注不受影响）。', { okText: '清除', danger: true });
     if (!ok) return;
-    const ids = new Set(poolFor(S.type).map((q) => q.id));
+    const ids = new Set(poolFor(type).map((q) => q.id));
     const r = records();
     for (const id of ids) {
       delete r.records[id];
       delete r.wrong[id];
     }
-    delete progress.sessions[S.type];
-    S = null;
-    saveSession();
+    delete progress.sessions[type];
+    if (S && S.type === type) S = null;
+    startTs = 0;
+    // 这里 S 可能已经是 null，不能再走 saveSession（它有 !S return）
+    await persistSessions();
     const types = availableTypes();
-    renderStart(types, types[0]);
+    renderStart(types, types.includes(type) ? type : types[0]);
     toast('已清除', 'ok');
   };
   $('#q-prev').onclick = () => go(-1);
@@ -265,7 +345,7 @@ function renderStart(types, type) {
       </div></div>
       <div><div class="muted small" style="margin-bottom:6px">作答</div><div class="chips" id="s-play">
         <button class="chip on" data-k="quick">快速（点即判）</button><button class="chip" data-k="normal">正常（先选再提交）</button><button class="chip" data-k="study">背题（直接看答案）</button>
-      </div></div>
+      </div><div class="muted small" style="margin-top:7px;line-height:1.65">快速：单选/判断点选项即判；正常：先选再点「提交答案」；多选题两种模式都需要提交。</div></div>
       ${topics.length > 1 ? `<div><div class="muted small" style="margin-bottom:6px">专题</div>
         <select id="s-topic"><option value="">全部专题</option>${topics.map((t) => `<option>${esc(t)}</option>`).join('')}</select></div>` : ''}
       ${tags.length ? `<div><div class="muted small" style="margin-bottom:6px">标签</div>
@@ -296,6 +376,42 @@ function renderStart(types, type) {
   };
 }
 
+function askReset(type, defaultClearWrong) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (v) => {
+      if (settled) return;
+      settled = true;
+      closeModal();
+      resolve(v);
+    };
+    openModal(
+      `<h3>重设这一轮？</h3>
+       <p class="sub">会清掉本轮进度并回到开始页，重新选范围和模式；答题记录保留。</p>
+       <label style="display:flex;gap:9px;align-items:flex-start;margin:14px 0;font-size:13px;line-height:1.55">
+         <input type="checkbox" id="reset-wrong" style="margin-top:3px" ${defaultClearWrong ? 'checked' : ''}>
+         <span>同时清空「${esc(TYPES[type] ? TYPES[type].label : '本题型')}」的错题标记
+           <br><span class="muted small">清空后「做错」列表会变空，答题记录仍保留</span></span>
+       </label>
+       <div class="foot"><button class="btn" data-x="cancel">取消</button>
+         <button class="btn primary" data-x="go">重设</button></div>`,
+      {
+        onMount(box) {
+          box.querySelector('[data-x=cancel]').onclick = () => finish({ ok: false });
+          box.querySelector('[data-x=go]').onclick = () =>
+            finish({ ok: true, clearWrong: !!box.querySelector('#reset-wrong').checked });
+        },
+        onClose() { if (!settled) { settled = true; resolve({ ok: false }); } },
+      }
+    );
+  });
+}
+
+function currentStartType() {
+  const on = document.querySelector('#q-types .chip.on');
+  return (on && on.dataset.type) || (S && S.type) || availableTypes()[0];
+}
+
 function begin(type, opts, forcedOrder) {
   S = {
     type,
@@ -307,7 +423,9 @@ function begin(type, opts, forcedOrder) {
     order: forcedOrder || null,
     idx: 0,
     answers: {},
+    judged: {},
     startedAt: Date.now(),
+    spentMs: 0,
     done: false,
   };
   if (!S.order) S.order = buildOrder();
@@ -336,17 +454,17 @@ function renderQuestion() {
   $('#quiz-nav').hidden = false;
   const body = $('#quiz-body');
   const ans = S.answers[q.id];
-  const answered = ans !== undefined;
+  const answered = isJudged(q);
   const rec = records().records[q.id];
   const r = records();
   const fav = !!r.fav[q.id];
-  const isStudy = S.play === 'study';
-  const showAnswer = isStudy || answered;
+  const study = isStudy();
+  const showAnswer = study || answered;
 
   const bar = $('#q-bar');
   if (bar) bar.style.width = ((S.idx + (answered ? 1 : 0)) / S.order.length * 100).toFixed(1) + '%';
   const clock = $('#q-clock');
-  if (clock) clock.textContent = fmtTime((Date.now() - startTs) / 1000);
+  if (clock) clock.textContent = '用时 ' + fmtClock(elapsedSec());
 
   let optsHtml = '';
   if (q.type === 'single' || q.type === 'multi') {
@@ -362,14 +480,14 @@ function renderQuestion() {
         else if (isSel) cls += ' bad';
         else cls += ' dim';
       } else if (isSel) cls += ' sel';
-      return `<button class="${cls}" data-opt="${i}" ${showAnswer && !isStudy ? 'disabled' : ''}>
+      return `<button class="${cls}" data-opt="${i}" ${showAnswer ? 'disabled' : ''}>
         <span class="k">${letter}</span><span class="zh">${esc(o.zh)}${o.en ? `<span class="en">${esc(o.en)}</span>` : ''}</span></button>`;
     }).join('')}</div>`;
   } else if (q.type === 'truefalse') {
     optsHtml = `<div class="opts">${['正确', '错误'].map((label, i) => {
       const val = i === 0;
       const isAns = (q.answerText || [])[0] === (val ? 'true' : 'false');
-      const isSel = ans === val;
+      const isSel = typeof ans === 'boolean' && ans === val;
       let cls = 'opt';
       if (showAnswer) {
         if (isAns) cls += ' ok';
@@ -384,7 +502,7 @@ function renderQuestion() {
     const seenOnly = ans === 'seen';
     optsHtml = `<div style="margin-top:18px">
       ${showAnswer || seenOnly ? `<div class="explain"><div class="h">参考答案</div>${esc(answerText || '（无参考答案）')}</div>` : `<button class="btn primary" id="reveal">查看答案</button>`}
-      ${seenOnly ? `<div style="margin-top:14px;display:flex;gap:10px"><button class="btn primary" id="self-ok">✅ 我会了</button><button class="btn" id="self-bad">❌ 不会</button></div>` : ''}
+      ${seenOnly ? `<div style="margin-top:14px;display:flex;gap:10px"><button class="btn primary" id="self-ok">我会了</button><button class="btn" id="self-bad">不会</button></div>` : ''}
       ${ans === 'ok' ? '<div class="verdict ok"><b>已自评：会</b></div>' : ''}
       ${ans === 'bad' ? '<div class="verdict bad"><b>已自评：不会</b></div>' : ''}
       ${ans === 'ok' || ans === 'bad' ? `<div class="explain"><div class="h">解析</div>${esc(q.explain || answerText || '')}</div>` : ''}
@@ -392,9 +510,10 @@ function renderQuestion() {
   }
 
   let verdict = '';
-  const judged = answered && rec && (q.type === 'single' || q.type === 'multi' || q.type === 'truefalse');
-  if (judged) {
-    verdict = `<div class="verdict ${rec.ok ? 'ok' : 'bad'}"><b>${rec.ok ? '✅ 正确' : '❌ 错误'}</b><span>${rec.ok ? '' : '正确答案：' + correctLetters(q)}</span></div>`;
+  const graded = answered && rec && (q.type === 'single' || q.type === 'multi' || q.type === 'truefalse');
+  if (graded) {
+    const ico = (id) => `<svg class="ico" viewBox="0 0 16 16"><use href="#${id}"/></svg>`;
+    verdict = `<div class="verdict ${rec.ok ? 'ok' : 'bad'}"><b>${rec.ok ? ico('i-check') + '正确' : ico('i-close') + '错误'}</b><span>${rec.ok ? '' : '正确答案：' + correctLetters(q)}</span></div>`;
   }
 
   body.innerHTML = `<div class="qcard">
@@ -405,13 +524,13 @@ function renderQuestion() {
       ${(q.tags || []).filter((t) => t !== '重点' && t !== '备选').slice(0, 3).map((t) => `<span class="tag plain">${esc(t)}</span>`).join('')}
       <span class="spacer"></span>
       <span class="mono">${S.idx + 1} / ${S.order.length}</span>
-      <button class="btn sm" id="q-fav" title="收藏">${fav ? '★' : '☆'}</button>
+      <button class="btn sm" id="q-fav" title="收藏">${fav ? '<svg class="ico" viewBox="0 0 16 16"><use href="#i-star-fill"/></svg>' : '<svg class="ico" viewBox="0 0 16 16"><use href="#i-star"/></svg>'}</button>
     </div>
     ${q.stemEn ? `<div class="qstem-en">${esc(q.stemEn)}</div>` : ''}
     ${q.caseText ? `<div class="explain qcase"><div class="h">病例资料</div>${esc(q.caseText)}</div>` : ''}
     <div class="qstem">${esc(q.stem)}</div>
     ${optsHtml}
-    ${q.type === 'multi' && !showAnswer ? `<div style="margin-top:16px"><button class="btn primary" id="submit-multi" ${Array.isArray(ans) && ans.length ? '' : 'disabled'}>提交答案</button></div>` : ''}
+    ${needsSubmit(q) ? `<div style="margin-top:16px"><button class="btn primary" id="submit-answer" ${canSubmit(q) ? '' : 'disabled'}>提交答案</button></div>` : ''}
     ${verdict}
     ${showAnswer && (q.explain || (q.answerText && q.answerText.length)) && (q.type === 'single' || q.type === 'multi' || q.type === 'truefalse')
       ? `<div class="explain"><div class="h">解析</div>${esc(q.explain || '')}</div>` : ''}
@@ -419,6 +538,8 @@ function renderQuestion() {
     ${answered && (q.type === 'fill' || q.type === 'explain' || q.type === 'short') ? '' : ''}
   </div>`;
 
+  const nextBtn = $('#q-next');
+  if (nextBtn) nextBtn.textContent = S.idx >= S.order.length - 1 ? '完成 →' : '下一题 →';
   bindQuestion(q, ans, showAnswer);
 }
 
@@ -451,8 +572,10 @@ function bindQuestion(q, ans, showAnswer) {
   body.querySelectorAll('[data-tf]').forEach((btn) => {
     btn.onclick = () => onPickTF(q, btn.dataset.tf === 'true');
   });
-  const sub = body.querySelector('#submit-multi');
-  if (sub) sub.onclick = () => submit(q, S.answers[q.id] || []);
+  const sub = body.querySelector('#submit-answer');
+  if (sub) sub.onclick = () => {
+    if (canSubmit(q)) submit(q, S.answers[q.id]);
+  };
   const reveal = body.querySelector('#reveal');
   if (reveal) {
     reveal.onclick = () => {
@@ -467,6 +590,7 @@ function bindQuestion(q, ans, showAnswer) {
 }
 
 function onPick(q, i) {
+  if (!S || isStudy() || isJudged(q)) return;
   if (q.type === 'multi') {
     const cur = Array.isArray(S.answers[q.id]) ? [...S.answers[q.id]] : [];
     const at = cur.indexOf(i);
@@ -477,35 +601,39 @@ function onPick(q, i) {
     renderQuestion();
     return;
   }
-  // 单选
-  if (S.play === 'normal') {
-    if (S.answers[q.id] === i) return submit(q, i);
-    S.answers[q.id] = i;
-    renderQuestion();
-    return;
-  }
-  submit(q, i);
+  // 单选：快速模式点即判；正常模式只记录选择，等「提交答案」
+  if (S.play === 'quick') return submit(q, i);
+  S.answers[q.id] = i;
+  saveSoon();
+  renderQuestion();
 }
 
 function onPickTF(q, val) {
-  submit(q, val);
+  if (!S || isStudy() || isJudged(q)) return;
+  if (S.play === 'quick') return submit(q, val);
+  S.answers[q.id] = val;
+  saveSoon();
+  renderQuestion();
 }
 
 function submit(q, ans) {
+  if (!S || isStudy() || isJudged(q)) return;
+  if (q.type === 'multi') {
+    if (!Array.isArray(ans) || !ans.length) return;
+  } else if (q.type === 'truefalse') {
+    if (typeof ans !== 'boolean') return;
+  } else if (q.type === 'single') {
+    if (typeof ans !== 'number') return;
+  }
   const recs = records();
   const ok = q.type === 'multi' ? isMultiCorrect(q, ans) : (q.type === 'truefalse' ? ((q.answerText || [])[0] === (ans ? 'true' : 'false')) : q.answer.includes(ans));
   recs.records[q.id] = { ok, ans, at: new Date().toISOString() };
   if (!ok) recs.wrong[q.id] = true;
   S.answers[q.id] = ans;
+  S.judged = S.judged || {};
+  S.judged[q.id] = true;
   saveSession();
   renderQuestion();
-  if (ok && S.play === 'quick' && q.type !== 'multi') {
-    setTimeout(() => {
-      if (!S || S.done) return;
-      if (S.idx < S.order.length - 1) go(1);
-      else finish();
-    }, 700);
-  }
 }
 
 function selfGrade(q, ok) {
@@ -513,6 +641,8 @@ function selfGrade(q, ok) {
   recs.records[q.id] = { ok, ans: ok ? 'ok' : 'bad', at: new Date().toISOString() };
   if (!ok) recs.wrong[q.id] = true;
   S.answers[q.id] = ok ? 'ok' : 'bad';
+  S.judged = S.judged || {};
+  S.judged[q.id] = true;
   saveSession();
   renderQuestion();
 }
@@ -531,6 +661,8 @@ function go(delta) {
 function finish() {
   S.done = true;
   S.finishedAt = Date.now();
+  accumulateTime();
+  startTs = 0;
   saveSession();
   renderDone();
 }
@@ -543,8 +675,7 @@ function renderDone() {
   let bad = 0;
   let seen = 0;
   for (const id of S.order) {
-    const a = S.answers[id];
-    if (a === undefined) continue;
+    if (!S.judged || !S.judged[id]) continue;
     const rec = recs.records[id];
     if (!rec) continue;
     seen++;
@@ -553,7 +684,7 @@ function renderDone() {
   }
   const total = S.order.length;
   const pct = seen ? Math.round((ok / Math.max(1, seen)) * 100) : 0;
-  const used = ((S.finishedAt || Date.now()) - (S.startedAt || startTs)) / 1000;
+  const used = (Number(S.spentMs) || 0) / 1000;
   $('#quiz-body').innerHTML = `<div class="qdone">
     <div class="pct ${pct >= 60 ? 'ok' : 'bad'}">${pct}%</div>
     <p class="muted">${TYPES[S.type].label} · 正确率</p>
@@ -561,7 +692,7 @@ function renderDone() {
       <span><b style="color:var(--ok)">${ok}</b>正确</span>
       <span><b style="color:var(--bad)">${bad}</b>错误</span>
       <span><b>${total}</b>总题数</span>
-      <span><b>${fmtTime(used)}</b>用时</span>
+      <span><b>${fmtClock(used)}</b>用时</span>
     </div>
     <div style="display:flex;gap:10px;justify-content:center">
       <button class="btn" id="d-back">返回存档</button>
@@ -573,8 +704,10 @@ function renderDone() {
   $('#d-again').onclick = () => {
     S.idx = 0;
     S.answers = {};
+    S.judged = {};
     S.done = false;
     S.startedAt = Date.now();
+    S.spentMs = 0;
     startTs = Date.now();
     S.order = buildOrder();
     saveSession();
@@ -586,6 +719,7 @@ function renderDone() {
     S.filter = 'wrong';
     S.idx = 0;
     S.answers = {};
+    S.judged = {};
     S.done = false;
     S.startedAt = Date.now();
     startTs = Date.now();
@@ -600,11 +734,9 @@ function openPanel() {
   const recs = records();
   const html = `<h3>题号</h3><p class="sub">绿=对，红=错，蓝框=当前；★ 是收藏</p>
     <div class="panel-grid">${S.order.map((id, i) => {
-      const a = S.answers[id];
       const rec = recs.records[id];
       let cls = '';
-      if (rec) cls = rec.ok ? 'ok' : 'bad';
-      else if (a !== undefined) cls = 'ok';
+      if (S.judged && S.judged[id] && rec) cls = rec.ok ? 'ok' : 'bad';
       if (recs.fav[id]) cls += ' fav';
       if (i === S.idx) cls += ' cur';
       return `<button class="${cls}" data-jump="${i}">${i + 1}</button>`;
@@ -638,17 +770,20 @@ function onKey(e) {
     const idx = k.charCodeAt(0) - 97;
     if ((q.type === 'single' || q.type === 'multi') && q.options[idx]) onPick(q, idx);
   } else if (k === 'arrowright' || k === 'enter') {
-    if (q.type === 'multi' && S.answers[q.id] && !records().records[q.id]) {
-      submit(q, S.answers[q.id]);
-    } else go(1);
+    if (needsSubmit(q)) {
+      if (canSubmit(q)) submit(q, S.answers[q.id]);
+      return;
+    }
+    go(1);
   } else if (k === 'arrowleft') go(-1);
 }
 
 export function destroy() {
-  destroyed = true;
   window.removeEventListener('keydown', onKey);
   if (tickTimer) clearInterval(tickTimer);
   tickTimer = null;
-  if (S) saveSession();
+  if (S) saveSession(); // 先存（内部会累计本次用时），再把 destroyed 置位
+  destroyed = true;
   S = null;
+  startTs = 0;
 }
