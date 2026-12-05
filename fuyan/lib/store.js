@@ -61,8 +61,8 @@ const DEFAULT_CONFIG = {
     stream: true,
   },
   ui: { theme: 'auto', fontSize: 1 },
-  archives: { catalogUrl: '' },
-  update: { repo: '', branch: 'main', path: '', manifestUrl: '' },
+  archives: { catalogUrl: 'https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/archives.json' },
+  update: { repo: 'makainuo/zailao-app', branch: 'master', path: 'fuyan/', manifestUrl: '' },
 };
 
 function nowISO() {
@@ -147,6 +147,20 @@ async function getConfig() {
   let legacy = false;
   if (Object.prototype.hasOwnProperty.call(cur, 'quark')) { delete cur.quark; legacy = true; }
   const merged = deepMerge(DEFAULT_CONFIG, cur);
+  // 0.3.1 起公开默认值：只补空字段，不覆盖用户已填的自定义地址
+  if (!cur.defaultsVersion) {
+    merged.defaultsVersion = 1;
+    if (!merged.archives.catalogUrl) {
+      merged.archives.catalogUrl = DEFAULT_CONFIG.archives.catalogUrl;
+      legacy = true;
+    }
+    if (!merged.update.repo) {
+      merged.update.repo = DEFAULT_CONFIG.update.repo;
+      merged.update.branch = DEFAULT_CONFIG.update.branch;
+      merged.update.path = DEFAULT_CONFIG.update.path;
+      legacy = true;
+    }
+  }
   if (legacy) { try { await writeJSON(file, merged); } catch (_) {} }
   return merged;
 }
