@@ -1,4 +1,4 @@
-# 再捞我一下 · Windows 0.3.0
+# 再捞我一下 · Windows 0.3.1
 
 > 一个「外壳 + 存档」式的复习软件：软件负责阅读、检索、刷题、批注、问 AI；**存档**承载一门课的内容与题库。
 > 换课 = 换存档，不用改代码。
@@ -12,7 +12,7 @@
 |---|---|
 | 主仓库（优先更新） | https://github.com/makainuo/zailao-app/tree/master/fuyan |
 | 上游（同步 / PR） | https://github.com/Cheakerion/shauti-app/tree/master/fuyan |
-| 软件下载 | [GitHub Releases v0.3.0](https://github.com/makainuo/zailao-app/releases/tag/v0.3.0) |
+| 软件下载 | [GitHub Releases v0.3.1](https://github.com/makainuo/zailao-app/releases/tag/v0.3.1) |
 | 在线存档清单 | `https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/archives.json` |
 | 更新源 | 仓库 `makainuo/zailao-app` · 分支 `master` · 路径 `fuyan/` |
 
@@ -43,6 +43,9 @@ node server.js --no-open       # 只起服务，自己开浏览器
 node server.js --port 5300     # 指定端口
 ```
 
+> **新安装默认配置**：在线存档清单和软件更新源已预填（`makainuo/zailao-app` · `master` · `fuyan/`），打开首页就能看到作者发布的在线存档；API Key 仍然留空，需要自己填或通过环境变量提供。
+> 已经用旧版本的用户第一次启动 0.3.1 时会自动补上这两个空字段，不会覆盖你已填的自定义地址。
+
 > 不需要 npm install：整个程序零第三方依赖，只用 Node 自带模块。
 > **开箱即用**：完整 Windows 发布包自带便携 Node，解压后双击即可，首次启动也不需要联网下载运行环境。
 > 从源码启动时，程序会自动检测并补齐运行环境；首次下载需要联网，无需安装到系统或配置 PATH。
@@ -66,7 +69,7 @@ node server.js --port 5300     # 指定端口
 | **AI 门禁** | 没配 DeepSeek Key 时，点「问 AI」会弹引导（DeepSeek 官方没有扫码登录，只能填 Key） |
 | **软件更新** | 设置里填 GitHub 仓库（owner/repo），启动时自动比对 `version.json`；Windows 便携版可下载并重启更新 |
 
-刷题语义（0.3.0）：
+刷题语义（0.3.1）：
 
 - **快速（点即判）**：单选/判断点选项立即判，但**不再自动跳下一题**；手动点「下一题 →」。
 - **正常（先选再提交）**：点选项只是选中，选项还能改；点「提交答案」才判对错、出解析。
