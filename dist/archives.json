@@ -1,6 +1,6 @@
 {
  "schema": "fuyan/catalog@1",
- "updatedAt": "2026-12-03",
+ "updatedAt": "2026-12-06",
  "archives": [
   {
    "id": "infectious",
@@ -39,12 +39,12 @@
    "id": "urogenital",
    "title": "泌尿系统",
    "subtitle": "期末整合复习 · 13 章",
-   "version": "1.0.5",
+   "version": "1.0.6",
    "accent": "#0f6b7a",
-   "notes": "14 名解（大标题）· 13 简答 · 3 病例（含备选）· 174 题 · 血尿/BPH 梗阻",
-   "size": 107253,
-   "updatedAt": "2026-12-03",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/urogenital-1.0.5.zip"
+   "notes": "14 名解（大标题）· 13 简答 · 3 病例（含备选）· 174 题 · 英文词根速记",
+   "size": 110663,
+   "updatedAt": "2026-12-06",
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/urogenital-1.0.6.zip"
   }
  ]
 }
