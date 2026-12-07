@@ -171,6 +171,7 @@ export async function render(params, query) {
     S.spentMs = Number(S.spentMs) || 0;
     if (S.spentMs > 6 * 3600 * 1000) S.spentMs = 0; // 旧数据没有 spentMs，别把几天前的时间算进来
     S.answers = S.answers || {};
+    S.eliminated = (S.eliminated && typeof S.eliminated === 'object') ? S.eliminated : {};
     // 旧版没有 judged：只有 records 才代表真正判过；正常模式/多选的草稿不算
     if (!S.judged || typeof S.judged !== 'object') {
       S.judged = {};
@@ -224,6 +225,7 @@ function shellHtml(types) {
       <button class="btn" id="q-prev">← 上一题</button>
       <span class="muted small" id="q-clock">用时 00:00</span>
       <button class="btn primary" id="q-next">下一题 →</button>
+      <span class="qnav-hints">A–E 选答 · 右键排除 · ← → 切题</span>
     </div>
   </div>`;
 }
@@ -291,6 +293,7 @@ function bindShell() {
     S.idx = 0;
     S.answers = {};
     S.judged = {};
+    S.eliminated = {};
     S.startedAt = Date.now();
     S.spentMs = 0;
     S.done = false;
@@ -424,6 +427,7 @@ function begin(type, opts, forcedOrder) {
     idx: 0,
     answers: {},
     judged: {},
+    eliminated: {},
     startedAt: Date.now(),
     spentMs: 0,
     done: false,
@@ -470,18 +474,21 @@ function renderQuestion() {
   if (q.type === 'single' || q.type === 'multi') {
     const multi = q.type === 'multi';
     const picked = multi ? (Array.isArray(ans) ? ans : []) : (typeof ans === 'number' ? [ans] : []);
+    const elim = Array.isArray(S.eliminated?.[q.id]) ? S.eliminated[q.id] : [];
     optsHtml = `<div class="opts" data-multi="${multi ? 1 : 0}">${(q.options || []).map((o, i) => {
       const letter = String.fromCharCode(65 + i);
       const isAns = (q.answer || []).includes(i);
       const isSel = picked.includes(i);
+      const isElim = (!showAnswer || !isAns) && elim.includes(i);
       let cls = 'opt';
       if (showAnswer) {
         if (isAns) cls += ' ok';
         else if (isSel) cls += ' bad';
         else cls += ' dim';
       } else if (isSel) cls += ' sel';
+      if (isElim) cls += ' elim';
       return `<button class="${cls}" data-opt="${i}" ${showAnswer ? 'disabled' : ''}>
-        <span class="k">${letter}</span><span class="zh">${esc(o.zh)}${o.en ? `<span class="en">${esc(o.en)}</span>` : ''}</span></button>`;
+        <span class="k">${letter}</span><span class="zh">${esc(o.zh)}${o.en ? `<span class="en">${esc(o.en)}</span>` : ''}</span>${!showAnswer ? `<span class="opt-elim" role="button" tabindex="-1" data-elim="${i}" title="${isElim ? '取消排除' : '排除此项（也可右键选项）'}">${isElim ? '↺' : '×'}</span>` : ''}</button>`;
     }).join('')}</div>`;
   } else if (q.type === 'truefalse') {
     optsHtml = `<div class="opts">${['正确', '错误'].map((label, i) => {
@@ -568,6 +575,18 @@ function bindQuestion(q, ans, showAnswer) {
   }
   body.querySelectorAll('[data-opt]').forEach((btn) => {
     btn.onclick = () => onPick(q, Number(btn.dataset.opt));
+    btn.oncontextmenu = (e) => {
+      if (showAnswer) return;
+      e.preventDefault();
+      toggleElim(q, Number(btn.dataset.opt));
+    };
+  });
+  body.querySelectorAll('[data-elim]').forEach((el) => {
+    el.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleElim(q, Number(el.dataset.elim));
+    };
   });
   body.querySelectorAll('[data-tf]').forEach((btn) => {
     btn.onclick = () => onPickTF(q, btn.dataset.tf === 'true');
@@ -589,8 +608,23 @@ function bindQuestion(q, ans, showAnswer) {
   if (selfBad) selfBad.onclick = () => selfGrade(q, false);
 }
 
+function toggleElim(q, i) {
+  if (!S || isStudy() || isJudged(q)) return;
+  S.eliminated = S.eliminated || {};
+  const cur = Array.isArray(S.eliminated[q.id]) ? [...S.eliminated[q.id]] : [];
+  const at = cur.indexOf(i);
+  if (at >= 0) cur.splice(at, 1);
+  else cur.push(i);
+  S.eliminated[q.id] = cur;
+  saveSoon();
+  renderQuestion();
+}
+
 function onPick(q, i) {
   if (!S || isStudy() || isJudged(q)) return;
+  if (S.eliminated && Array.isArray(S.eliminated[q.id])) {
+    S.eliminated[q.id] = S.eliminated[q.id].filter((x) => x !== i);
+  }
   if (q.type === 'multi') {
     const cur = Array.isArray(S.answers[q.id]) ? [...S.answers[q.id]] : [];
     const at = cur.indexOf(i);
@@ -705,6 +739,7 @@ function renderDone() {
     S.idx = 0;
     S.answers = {};
     S.judged = {};
+    S.eliminated = {};
     S.done = false;
     S.startedAt = Date.now();
     S.spentMs = 0;
@@ -720,6 +755,7 @@ function renderDone() {
     S.idx = 0;
     S.answers = {};
     S.judged = {};
+    S.eliminated = {};
     S.done = false;
     S.startedAt = Date.now();
     startTs = Date.now();

@@ -11,7 +11,7 @@
 if(t==='auto')t=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';
 document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t;}catch(e){}})();
 </script>
-<link rel="stylesheet" href="/css/macos.css?v=25">
+<link rel="stylesheet" href="/css/macos.css?v=26">
 <link rel="icon" type="image/x-icon" href="/brand/icon.ico?v=6">
 <link rel="icon" type="image/svg+xml" href="/brand/logo.svg?v=5">
 </head>
@@ -39,6 +39,7 @@ document.documentElement.dataset.theme=t;document.documentElement.style.colorSch
   <symbol id="i-book" viewBox="0 0 16 16"><path d="M2.9 3.2h3.4a1.7 1.7 0 0 1 1.7 1.7v8.2a1.5 1.5 0 0 0-1.2-1.2H2.9z"/><path d="M13.1 3.2H9.7A1.7 1.7 0 0 0 8 4.9v8.2a1.5 1.5 0 0 1 1.2-1.2h3.9z"/></symbol>
   <symbol id="i-sparkle" viewBox="0 0 16 16"><path d="M7 2.6l1.15 3.05L11.2 6.8 8.15 7.95 7 11l-1.15-3.05L2.8 6.8l3.05-1.15z"/><path d="M11.9 9.6l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z"/></symbol>
   <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.2 8.4l3.2 3.2 6.4-7"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 16 16"><path d="M4.2 2.7h7.6v10.7L8 10.6l-3.8 2.8z"/></symbol>
 </defs></svg>
 
 <div id="boot" class="boot">
@@ -52,6 +53,7 @@ document.documentElement.dataset.theme=t;document.documentElement.style.colorSch
     <button class="tool icon" id="btn-back" title="后退（⌥←）" disabled><svg class="ico" viewBox="0 0 16 16"><use href="#i-back"/></svg></button>
     <button class="tool icon" id="btn-forward" title="前进（⌥→）" disabled><svg class="ico" viewBox="0 0 16 16"><use href="#i-front"/></svg></button>
   </div>
+  <button class="tool icon" id="btn-sidebar" title="收起/展开侧栏（⌘\）" aria-pressed="true" hidden><svg class="ico" viewBox="0 0 16 16"><use href="#i-sidebar"/></svg></button>
   <a class="brand" href="#/" title="返回存档库">
     <span class="brand-mark"><img src="/brand/logo.svg?v=5" width="20" height="20" alt=""></span>
   </a>

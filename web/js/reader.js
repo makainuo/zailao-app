@@ -78,8 +78,7 @@ export async function render(params, query) {
   document.title = `${manifest.title} · 再捞我一下`;
 
   if (manifest.accent) {
-    document.documentElement.style.setProperty('--accent', manifest.accent);
-    document.documentElement.style.setProperty('--accent-weak', manifest.accent + '18');
+    document.documentElement.style.setProperty('--course-accent', manifest.accent);
   }
 
   const sections = (manifest.nav || []).filter((n) => n.sectionId).map((n) => ({ id: n.sectionId, title: n.title }));
@@ -94,8 +93,8 @@ export async function render(params, query) {
     <div id="reader-veil" style="position:absolute;inset:0;background:var(--bg);z-index:2"></div>
     <div class="reader-loading" id="reader-loading">正在载入内容…</div>
     <div class="reader-actions">
-      <button class="btn primary" id="reader-ai" title="问 DeepSeek（也可以先选中正文）">✦ 问 AI</button>
-      <button class="btn" id="reader-bookmark" title="在当前位置加书签（左键标记跳转 · 右键删除）">🔖 书签</button>
+      <button class="btn primary" id="reader-ai" title="问 DeepSeek（也可以先选中正文）"><svg class="ico" viewBox="0 0 16 16"><use href="#i-sparkle"/></svg>问 AI</button>
+      <button class="btn" id="reader-bookmark" title="在当前位置加书签（左键标记跳转 · 右键删除）"><svg class="ico" viewBox="0 0 16 16"><use href="#i-bookmark"/></svg>书签</button>
     </div>
   </div>`;
 
