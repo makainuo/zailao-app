@@ -1865,44 +1865,62 @@ html,body{background:var(--canvas);color:var(--ink)}
   display:flex;align-items:center;gap:8px;
 }
 
-/* 非对称置入高清扁平几何矢量图（无内框、无模糊、不挡文字） */
+/* 非对称置入高清扁平器官写生矢量图（无内框、无模糊、不挡文字） */
 .tile-art{
-  position:absolute;right:18px;top:38px;z-index:1;
-  width:104px;height:104px;
+  position:absolute;right:14px;top:24px;z-index:1;
+  width:120px;height:120px;
   pointer-events:none;
   color:var(--c,var(--accent));
   transition:transform .34s var(--ease-out);
 }
 .tile-art.hero-art{
   position:relative;right:auto;top:auto;
-  align-self:center;margin-left:auto;flex:0 0 164px;
-  width:164px;height:164px;
+  align-self:center;margin-left:auto;flex:0 0 176px;
+  width:176px;height:176px;
 }
 [data-theme="dark"] .tile-art{color:color-mix(in srgb,var(--c,var(--accent)) 68%,#ffffff)}
-.arc.tile:hover .tile-art{transform:scale(1.06)}
+.arc.tile:hover .tile-art{transform:scale(1.055)}
 
 .tile-svg{display:block;width:100%;height:100%;overflow:visible}
 .tile-svg .svg-plane{fill:currentColor;stroke:none;opacity:.10;transform-origin:center;transition:opacity .28s ease,transform .36s var(--ease-out)}
-.tile-svg .svg-main{stroke:currentColor;stroke-width:2.3;stroke-dasharray:100;stroke-dashoffset:0;opacity:.76;transition:opacity .22s ease}
-.tile-svg .svg-detail{stroke:currentColor;stroke-width:1.6;stroke-dasharray:100;stroke-dashoffset:0;opacity:.50;transition:opacity .22s ease}
-.tile-svg .svg-node{fill:currentColor;stroke:none;opacity:.56;transition:opacity .24s ease}
+.tile-svg .svg-plane-2{fill:currentColor;stroke:none;opacity:.20;transform-origin:center;transition:opacity .28s ease,transform .36s var(--ease-out)}
+.tile-svg .svg-main{stroke:currentColor;stroke-width:1.95;stroke-dasharray:100;stroke-dashoffset:0;opacity:.86;transition:opacity .22s ease}
+.tile-svg .svg-detail{stroke:currentColor;stroke-width:1.22;stroke-dasharray:100;stroke-dashoffset:0;opacity:.54;transition:opacity .22s ease}
+.tile-svg .svg-guide{stroke:currentColor;stroke-width:1.1;stroke-dasharray:2.4 3;opacity:.34;transition:opacity .26s ease}
+.tile-svg .svg-node{fill:currentColor;stroke:none;opacity:.82;transition:opacity .24s ease}
+
+[data-theme="dark"] .tile-svg .svg-plane{opacity:.15}
+[data-theme="dark"] .tile-svg .svg-plane-2{opacity:.27}
+[data-theme="dark"] .tile-svg .svg-main{opacity:.92}
+[data-theme="dark"] .tile-svg .svg-detail{opacity:.60}
+[data-theme="dark"] .tile-svg .svg-guide{opacity:.38}
 
 @keyframes tileStrokeDraw{
-  0%{stroke-dashoffset:100;opacity:.28}
+  0%{stroke-dashoffset:100;opacity:.25}
   100%{stroke-dashoffset:0;opacity:1}
 }
 @keyframes tileDetailDraw{
   0%{stroke-dashoffset:100;opacity:0}
-  100%{stroke-dashoffset:0;opacity:.86}
+  100%{stroke-dashoffset:0;opacity:.82}
 }
 @keyframes tilePlaneBloom{
-  0%{opacity:.05;transform:scale(.95)}
-  100%{opacity:.19;transform:scale(1)}
+  0%{opacity:.04;transform:scale(.96)}
+  100%{opacity:.16;transform:scale(1)}
 }
-.arc.tile:hover .tile-svg .svg-main{animation:tileStrokeDraw .68s var(--ease-out) both}
-.arc.tile:hover .tile-svg .svg-detail{animation:tileDetailDraw .62s var(--ease-out) .12s both}
-.arc.tile:hover .tile-svg .svg-plane{animation:tilePlaneBloom .52s var(--ease-out) .18s both}
-.arc.tile:hover .tile-svg .svg-node{opacity:.95}
+@keyframes tilePlane2Bloom{
+  0%{opacity:.08;transform:scale(.96)}
+  100%{opacity:.28;transform:scale(1)}
+}
+@keyframes tileGuideFade{
+  0%{opacity:0}
+  100%{opacity:.52}
+}
+.arc.tile:hover .tile-svg .svg-main{animation:tileStrokeDraw .72s var(--ease-out) both}
+.arc.tile:hover .tile-svg .svg-detail{animation:tileDetailDraw .64s var(--ease-out) .14s both}
+.arc.tile:hover .tile-svg .svg-plane{animation:tilePlaneBloom .52s var(--ease-out) .20s both}
+.arc.tile:hover .tile-svg .svg-plane-2{animation:tilePlane2Bloom .52s var(--ease-out) .22s both}
+.arc.tile:hover .tile-svg .svg-guide{animation:tileGuideFade .48s var(--ease-out) .24s both}
+.arc.tile:hover .tile-svg .svg-node{opacity:1}
 
 /* 1×1 方形卡顶部：极轻索引 + 悬停动作 */
 .tile-head{

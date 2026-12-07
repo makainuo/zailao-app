@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" stroke="#2b3242" stroke-linecap="round" stroke-linejoin="round">
+  <title>运动系统</title>
+  <path stroke-width="4.8" d="M47 14l-1 22c0 5-7 9-7 16 0 7 5 11 11 11 4 0 6-2 8-4 2 2 4 4 8 4 6 0 11-4 11-11 0-7-7-11-7-16l-1-22"/>
+  <path stroke-width="2.8" opacity=".72" d="M39 64c6 2 12 2 17 0M60 64c5 2 11 2 17 0"/>
+  <path stroke-width="4.8" d="M40 70c0-3 6-4 18-4s18 1 18 4c0 5-5 10-7 16l-1 20M48 106l-1-20c-2-6-7-11-7-16"/>
+  <path stroke-width="4.8" d="M78 75c0-4 3-6 6-6s5 3 5 7c0 4-2 7-3 11v19M80 106V86c0-4-2-7-2-11"/>
+  <path stroke-width="2.8" opacity=".72" d="M51 22v22M65 22v22M46 53c3-3 8-3 10 0M60 53c3-3 8-3 10 0"/>
+  <path stroke-width="2.8" opacity=".72" d="M58 72v26M48 73c3 2 17 2 20 0"/>
+</svg>

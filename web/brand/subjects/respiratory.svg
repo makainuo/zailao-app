@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" stroke="#2b3242" stroke-linecap="round" stroke-linejoin="round">
+  <title>呼吸系统</title>
+  <path stroke-width="4.8" d="M56 15v32M64 15v32"/>
+  <path stroke-width="2.8" opacity=".72" d="M56 20h8M56 25.5h8M56 31h8M56 36.5h8M56 42h8"/>
+  <path stroke-width="4.8" d="M52 39c-13-3-25 6-30 22-4 14-5 28 0 36 3 5 11 6 19 4 8-2 11-6 11-12V55"/>
+  <path stroke-width="4.8" d="M68 39c13-3 25 6 30 22 4 14 5 28 0 36-3 5-11 6-19 4-5-1.5-8.5-5-10-10-1.5-5 1.5-10 1.5-17 0-6-2.5-10-2.5-19"/>
+  <path stroke-width="4.8" d="M56 47L42 61M64 47l14 14"/>
+  <path stroke-width="2.8" opacity=".72" d="M42 61l-11 11M42 61l-2 17M42 61l-12-5M36 67l-8 16M31 72l-4 9"/>
+  <path stroke-width="2.8" opacity=".72" d="M78 61l11 11M78 61l2 17M78 61l12-5M84 67l8 16M89 72l4 9"/>
+</svg>

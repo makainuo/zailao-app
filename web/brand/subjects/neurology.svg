@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" stroke="#2b3242" stroke-linecap="round" stroke-linejoin="round">
+  <title>神经系统</title>
+  <path stroke-width="4.8" d="M55 75c-13 1-29-4-32-18-3-16 8-34 28-37 19-3 40 4 47 19 6 12 4 27-5 34-5 4-13 6-21 5"/>
+  <path stroke-width="4.8" d="M92 70c4 7 2 16-6 21-8 5-17 3-21-4"/>
+  <path stroke-width="4.8" d="M55 75c4 9 7 19 8 30M67 78c3 8 6 16 8 27"/>
+  <path stroke-width="4.8" d="M32 54c11 4 24 2 35-7"/>
+  <path stroke-width="2.8" opacity=".72" d="M57 21c-2 9-4 18-1 26"/>
+  <path stroke-width="2.8" opacity=".72" d="M26 44c6-2 12 0 15 5 2 3 6 4 10 2"/>
+  <path stroke-width="2.8" opacity=".72" d="M35 30c6 2 11 7 10 13-1 5-6 7-11 5"/>
+  <path stroke-width="2.8" opacity=".72" d="M64 25c3 6 9 9 15 8 5-1 7-4 6-7"/>
+  <path stroke-width="2.8" opacity=".72" d="M67 45c7-3 15-2 20 3 4 4 4 10 0 15"/>
+  <path stroke-width="2.8" opacity=".72" d="M77 35c5 2 10 1 14-2"/>
+  <path stroke-width="2.8" opacity=".72" d="M31 61c5 5 13 7 20 5 5-1 9-4 13-8"/>
+  <path stroke-width="2.8" opacity=".72" d="M58 63c6 5 15 6 23 2"/>
+  <path stroke-width="2.8" opacity=".72" d="M70 79c7 1 14 0 19-3M69 84c7 1 14 0 19-3M71 89c5 1 11 0 15-2"/>
+</svg>

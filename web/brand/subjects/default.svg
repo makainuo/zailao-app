@@ -1,7 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none" stroke="#2b3242" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
-  <title>通用存档 · 精装医学专著</title>
-  <path d="M18 22h24c3.5 0 6 2.5 6 6v45c0-3.5-2.5-6-6-6H18z"/>
-  <path d="M78 22H54c-3.5 0-6 2.5-6 6v45c0-3.5 2.5-6 6-6h24z"/>
-  <path d="M25 34h15M25 42h15M25 50h11M56 34h15M56 42h15M56 50h10" stroke-width="2.3" opacity=".75"/>
-  <path d="M58 67v12l4-4 4 4V67" stroke-width="2.4"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" stroke="#2b3242" stroke-linecap="round" stroke-linejoin="round">
+  <title>通用医学存档</title>
+  <path stroke-width="4.8" d="M35 20h-4c-3.5 0-6 2.8-6 6.5v17.5c0 15 11 26 25 26s25-11 25-26V26.5c0-3.7-2.5-6.5-6-6.5h-4"/>
+  <path stroke-width="2.8" opacity=".72" d="M31 44c2 11 9.5 18 19 18s17-7 19-18"/>
+  <rect stroke-width="4.8" x="34" y="17" width="6.5" height="6" rx="3"/>
+  <rect stroke-width="4.8" x="59.5" y="17" width="6.5" height="6" rx="3"/>
+  <path stroke-width="4.8" d="M50 70v14c0 11 7.5 18 17 18s17-7 17-18v-7.5"/>
+  <path stroke-width="2.8" opacity=".72" d="M46 70h8M50 74v10c0 7.5 5 12.5 12.5 13.5"/>
+  <circle stroke-width="4.8" cx="84" cy="64" r="12.5"/>
+  <circle stroke-width="2.8" opacity=".72" cx="84" cy="64" r="7.5"/>
+  <circle fill="#2b3242" stroke="none" cx="84" cy="64" r="2.5"/>
 </svg>

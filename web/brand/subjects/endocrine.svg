@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" stroke="#2b3242" stroke-linecap="round" stroke-linejoin="round">
+  <title>内分泌系统</title>
+  <path stroke-width="4.8" d="M46 21c4.5-1.5 9.5-.5 14 2.5 4.5-3 9.5-4 14-2.5l-2.5 14H48.5z"/>
+  <path stroke-width="2.8" opacity=".72" d="M49 35h22"/>
+  <path stroke-width="4.8" d="M50 35v15M70 35v15M50 75v29M70 75v29"/>
+  <path stroke-width="2.8" opacity=".72" d="M50 41h20M50 46.5h20M50 81h20M50 87h20M50 93h20M50 99h20"/>
+  <path stroke-width="4.8" d="M53 56c-3-12-10-21-17-20-9 1-14 14-12 28 2 14 10 23 19 22 6-1 9-6 10-12h14c1 6 4 11 10 12 9 1 17-8 19-22 2-14-3-27-12-28-7-1-14 8-17 20l-2-10-3 10z"/>
+  <path stroke-width="2.8" opacity=".72" d="M36 45c-4 8-5 18-2 27M43 52c-2 7-2 14 0 21"/>
+  <path stroke-width="2.8" opacity=".72" d="M84 45c4 8 5 18 2 27M77 52c2 7 2 14 0 21"/>
+  <path stroke-width="2.8" opacity=".72" d="M53 64h14"/>
+  <circle fill="#2b3242" stroke="none" cx="38" cy="48" r="1.7"/>
+  <circle fill="#2b3242" stroke="none" cx="41" cy="77" r="1.7"/>
+  <circle fill="#2b3242" stroke="none" cx="82" cy="48" r="1.7"/>
+  <circle fill="#2b3242" stroke="none" cx="79" cy="77" r="1.7"/>
+</svg>

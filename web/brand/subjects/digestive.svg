@@ -1,8 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none" stroke="#2b3242" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
-  <title>消化系统 · 食管、胃与肠</title>
-  <path d="M38 11v13c-12 0-19 9-19 22 0 14 11 23 26 23 11.5 0 19-7 20-16"/>
-  <path d="M45 11v12c0 7 3 12 6 16 3 3.5 8 4 12 8" stroke-width="2.8"/>
-  <path d="M65 53c7 0 11 5 10 12-1 7-8 11-17 11" stroke-width="2.6"/>
-  <path d="M28 40c-1 8 3 15 11 18M35 35c-1 7 2 13 9 16" stroke-width="2.2" opacity=".75"/>
-  <path d="M27 77c-4 3-3 8 3 9h38c7 0 11-5 10-12" stroke-width="2.4" opacity=".82"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" stroke="#2b3242" stroke-linecap="round" stroke-linejoin="round">
+  <title>消化系统</title>
+  <path stroke-width="4.8" d="M45 14v18M52 14v15"/>
+  <path stroke-width="4.8" d="M52 29c10-9 28-8 35 4 7 13 3 29-11 36-11 6-26 5-36-2-6-4-7-11-2-15 6-4 11-2 12-7 1-4 0-8-5-13"/>
+  <path stroke-width="2.8" opacity=".72" d="M62 30c9 1 15 8 14 17-1 8-8 13-18 14"/>
+  <path stroke-width="2.8" opacity=".72" d="M58 40c6 1 9 5 7 11-2 4-7 7-14 6"/>
+  <path stroke-width="2.8" opacity=".72" d="M69 28c6 4 9 10 9 18"/>
+  <path stroke-width="4.8" d="M38 68c-8 1-11 5-11 11 0 6 5 9 11 9h44c6 0 11-3 11-7.5S88 74 82 74H43"/>
+  <path stroke-width="4.8" d="M36 88c-5 0-8 2.5-8 6s3 6 8 6h46c5 0 8-2.5 8-6s-3-6-8-6"/>
+  <path stroke-width="4.8" d="M60 100v7"/>
+  <path stroke-width="2.8" opacity=".72" d="M45 77v5M58 77v5M71 77v5M43 91v5M56 91v5M69 91v5"/>
 </svg>

@@ -151,7 +151,7 @@ export function expandTo(sourceEl, hash, meta = {}) {
   morph.style.height = `${rect.height}px`;
   morph.style.borderRadius = getComputedStyle(sourceEl).borderRadius || '16px';
   morph.innerHTML = `
-    <div class="hero-morph-art">${meta.id ? subjectArtSvg(meta.id) : ''}</div>
+    <div class="hero-morph-art">${meta.id ? subjectArtSvg(meta.id, meta.title || '') : ''}</div>
     ${meta.title ? `<div class="hero-morph-title">${esc(meta.title)}</div>` : ''}`;
   document.body.appendChild(morph);
 
