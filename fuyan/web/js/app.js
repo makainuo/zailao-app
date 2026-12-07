@@ -8,6 +8,7 @@ import * as notes from './notes.js';
 import * as settings from './settings.js';
 import { openSearch } from './search.js';
 import { initSidebarResize, restoreSidebarWidth } from './sidebar-resize.js';
+import { subjectArtSvg } from './subject-art.js';
 
 const views = { library, reader, quiz, notes, settings };
 let current = null;
@@ -121,6 +122,67 @@ export function go(hash) {
   else location.hash = hash;
 }
 
+export function expandTo(sourceEl, hash, meta = {}) {
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isE2E = new URLSearchParams(location.search).has('e2e');
+  if (!sourceEl || reduced || isE2E || !sourceEl.getBoundingClientRect) {
+    go(hash);
+    return;
+  }
+  document.querySelectorAll('.hero-morph').forEach((el) => el.remove());
+
+  const rect = sourceEl.getBoundingClientRect();
+  const topEl = $('#top');
+  const sideEl = $('#side');
+  const topH = topEl ? topEl.getBoundingClientRect().height : 46;
+  const sideCollapsed = document.body.classList.contains('side-collapsed');
+  const sideW = (sideEl && !sideEl.hidden && !sideCollapsed) ? sideEl.getBoundingClientRect().width : 0;
+  const targetLeft = Math.round(sideW);
+  const targetTop = Math.round(topH);
+  const targetW = Math.max(320, Math.round(window.innerWidth - targetLeft));
+  const targetH = Math.max(240, Math.round(window.innerHeight - targetTop));
+
+  const morph = document.createElement('div');
+  morph.className = 'hero-morph';
+  if (meta.color) morph.style.setProperty('--c', meta.color);
+  morph.style.left = `${rect.left}px`;
+  morph.style.top = `${rect.top}px`;
+  morph.style.width = `${rect.width}px`;
+  morph.style.height = `${rect.height}px`;
+  morph.style.borderRadius = getComputedStyle(sourceEl).borderRadius || '16px';
+  morph.innerHTML = `
+    <div class="hero-morph-art">${meta.id ? subjectArtSvg(meta.id) : ''}</div>
+    ${meta.title ? `<div class="hero-morph-title">${esc(meta.title)}</div>` : ''}`;
+  document.body.appendChild(morph);
+
+  // Force layout before expanding
+  void morph.offsetWidth;
+
+  let done = false;
+  const startedAt = performance.now();
+  const finish = () => {
+    if (done) return;
+    done = true;
+    const wait = Math.max(0, 300 - (performance.now() - startedAt));
+    setTimeout(() => {
+      morph.classList.add('done');
+      setTimeout(() => morph.remove(), 220);
+    }, wait);
+  };
+  window.addEventListener('fuyan:reader-shown', finish, { once: true });
+  setTimeout(finish, 950);
+
+  requestAnimationFrame(() => {
+    morph.classList.add('expanding');
+    morph.style.left = `${targetLeft}px`;
+    morph.style.top = `${targetTop}px`;
+    morph.style.width = `${targetW}px`;
+    morph.style.height = `${targetH}px`;
+    morph.style.borderRadius = '0px';
+    go(hash);
+  });
+}
+
 export function setCrumbs(html) {
   $('#crumbs').innerHTML = html;
 }
@@ -158,12 +220,17 @@ async function route() {
 function syncSidebarToggle() {
   const side = $('#side');
   const btn = $('#btn-sidebar');
-  if (!btn) return;
+  const edge = $('#side-edge-toggle');
   const hasSide = !!(side && !side.hidden);
-  btn.hidden = !hasSide;
   const open = hasSide && !document.body.classList.contains('side-collapsed');
-  btn.classList.toggle('active', open);
-  btn.setAttribute('aria-pressed', String(open));
+  if (btn) {
+    btn.hidden = !hasSide;
+    btn.classList.toggle('active', open);
+    btn.setAttribute('aria-pressed', String(open));
+  }
+  if (edge) {
+    edge.hidden = !(hasSide && !open);
+  }
 }
 
 function setSidebarCollapsed(collapsed) {
@@ -221,6 +288,16 @@ export function renderSide(manifest, activeSectionId) {
     a.addEventListener('click', (e) => {
       // 阅读器内：直接滚动，不重新加载 iframe
       if (a.dataset.toc === '1') return; // 目录模式下由阅读器接管（点击展开/收起）
+      if (a.classList.contains('has-lesson-sub') && a.classList.contains('on')) {
+        const gid = a.getAttribute('aria-controls');
+        const grp = gid && document.getElementById(gid);
+        if (grp) {
+          e.preventDefault();
+          const nowOpen = grp.classList.toggle('open');
+          a.setAttribute('aria-expanded', String(nowOpen));
+          return;
+        }
+      }
       if (state.reader && state.reader.goto) {
         e.preventDefault();
         state.reader.goto(a.dataset.section || '');
@@ -249,15 +326,17 @@ function arrangeLessonLinks(side, nav) {
       group = document.createElement('div');
       group.id = 'lesson-children-' + entry.parent;
       group.dataset.lessonChildren = entry.parent;
-      group.style.paddingInlineStart = '14px';
-      group.hidden = true;
+      const inner = document.createElement('div');
+      inner.className = 'lesson-children-inner';
+      group.append(inner);
+      parent.classList.add('has-lesson-sub');
       parent.setAttribute('aria-controls', group.id);
       parent.setAttribute('aria-expanded', 'false');
       (parentItem || parent).after(group);
       groups.set(entry.parent, group);
     }
     child.dataset.lessonParent = entry.parent;
-    group.append(childItem || child);
+    group.querySelector('.lesson-children-inner').append(childItem || child);
   }
 }
 
@@ -267,7 +346,7 @@ export function markSideActive(sectionId) {
   const lesson = active?.dataset.lessonParent || sectionId;
   document.querySelectorAll('#side [data-lesson-children]').forEach((group) => {
     const open = group.dataset.lessonChildren === lesson;
-    group.hidden = !open;
+    group.classList.toggle('open', open);
     const parent = [...document.querySelectorAll('#side a[aria-controls]')]
       .find((link) => link.getAttribute('aria-controls') === group.id);
     parent?.setAttribute('aria-expanded', String(open));
@@ -359,6 +438,7 @@ function bindHeader() {
   $('#btn-back').onclick = navBack;
   $('#btn-forward').onclick = navForward;
   if ($('#btn-sidebar')) $('#btn-sidebar').onclick = toggleSidebar;
+  if ($('#side-edge-toggle')) $('#side-edge-toggle').onclick = toggleSidebar;
   $('#btn-update').onclick = () => openUpdateBox();
   $('#btn-notes').onclick = () => {
     if (!state.archiveId) return toast('先打开一个存档', 'bad');
@@ -500,6 +580,7 @@ function bindUpdateJob(box, version) {
 /* 供视图调用 */
 export const App = {
   go,
+  expandTo,
   loadArchive,
   loadUserData,
   reloadArchives,
@@ -526,12 +607,14 @@ window.__fuyanApp = App;
   const kbd = search && search.querySelector('kbd');
   const resizer = document.querySelector('#side-resizer');
   const sb = document.querySelector('#btn-sidebar');
+  const edge = document.querySelector('#side-edge-toggle');
   if (back) back.title = '后退（Alt+←）';
   if (fwd) fwd.title = '前进（Alt+→）';
   if (search) search.title = '全局搜索（Ctrl+K）';
   if (kbd) kbd.textContent = 'Ctrl K';
   if (resizer) resizer.title = '拖动调整目录宽度（双击恢复默认；Alt+Shift+←/→ 也可调整）';
   if (sb) sb.title = '收起/展开侧栏（Ctrl+\\）';
+  if (edge) edge.title = '展开侧栏（Ctrl+\\）';
 })();
 
 boot().catch((e) => {

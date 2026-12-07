@@ -1430,9 +1430,33 @@ html,body{background:var(--canvas);color:var(--ink)}
 .tb-sep{height:14px;margin:0 4px}
 @media (max-width:760px){#btn-sidebar{display:none!important}}
 
-/* 侧栏与折叠专注模式（Fumadocs 源列表） */
-body.side-collapsed #side,
-body.side-collapsed .side-resizer{display:none!important}
+/* 侧栏平滑收缩动效与边缘唤出把手 */
+@media (min-width:761px){
+  .side{
+    transition:width .28s var(--ease),flex-basis .28s var(--ease),opacity .2s ease,transform .28s var(--ease),padding .28s var(--ease),border-color .2s ease;
+  }
+  body.resizing-side .side{transition:none!important}
+  body.side-collapsed #side{
+    width:0!important;flex:0 0 0px!important;min-width:0!important;
+    padding-left:0!important;padding-right:0!important;
+    opacity:0;transform:translateX(-14px);
+    border-right-color:transparent;
+    overflow:hidden!important;pointer-events:none;
+  }
+  body.side-collapsed .side-resizer{opacity:0;pointer-events:none;width:0;flex:0 0 0px}
+}
+.side-edge-toggle{
+  position:fixed;left:10px;top:calc(var(--top-h) + 12px);z-index:70;
+  width:30px;height:30px;padding:0;border-radius:8px;
+  display:grid;place-items:center;
+  background:color-mix(in srgb,var(--panel) 88%,transparent);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid var(--line);box-shadow:var(--card-shadow-soft);
+  color:var(--muted);cursor:pointer;
+  transition:transform .16s var(--ease),color .14s ease,border-color .14s ease,box-shadow .14s ease;
+}
+.side-edge-toggle:hover{color:var(--ink);border-color:var(--line-strong);box-shadow:var(--card-shadow);transform:translateX(2px)}
+@media (max-width:760px){.side-edge-toggle{display:none!important}}
 .side{
   background:var(--side-bg)!important;
   background-image:none!important;
@@ -1654,3 +1678,231 @@ body.side-collapsed .side-resizer{display:none!important}
 [data-theme="dark"] .drawer{box-shadow:-16px 0 48px rgba(0,0,0,.6)}
 .drawer-head{height:48px;padding:0 12px 0 18px}
 .drawer-body{padding:18px 20px}
+
+/* ==========================================================================
+   迭代 6 · Bento 方形档案卡 + 扁平几何描边动效 + Obsidian Minimal 侧栏手风琴 + Hero 转场
+   ========================================================================== */
+
+/* 1) Obsidian Minimal 左侧可收缩目录树（平滑旋转箭头 + 0fr→1fr 展开收起） */
+.side a.has-sub::after,
+.side a.has-lesson-sub::after{
+  content:"";width:9px;height:9px;margin-left:auto;flex:0 0 9px;
+  background:currentColor;opacity:.42;
+  -webkit-mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path d='M3.4 2 6.8 5 3.4 8' fill='none' stroke='black' stroke-width='1.45' stroke-linecap='round' stroke-linejoin='round'/></svg>") center/contain no-repeat;
+  mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path d='M3.4 2 6.8 5 3.4 8' fill='none' stroke='black' stroke-width='1.45' stroke-linecap='round' stroke-linejoin='round'/></svg>") center/contain no-repeat;
+  transform:rotate(0deg);
+  transition:transform .22s var(--ease),opacity .16s ease;
+}
+.side a.has-sub:hover::after,
+.side a.has-lesson-sub:hover::after{opacity:.78}
+.side .side-item.open > a.has-sub::after,
+.side a.has-lesson-sub[aria-expanded="true"]::after{transform:rotate(90deg);opacity:.82}
+.side a.has-sub .n,.side a.has-lesson-sub .n{margin-left:0}
+
+.side .side-sub{
+  display:grid!important;
+  grid-template-rows:0fr;
+  opacity:0;
+  margin:0 0 0 17px;
+  padding-left:10px;
+  border-left:1px solid var(--line);
+  transition:grid-template-rows .22s var(--ease),opacity .18s ease,margin .22s var(--ease),border-color .18s ease;
+}
+.side .side-item.open > .side-sub{
+  grid-template-rows:1fr;
+  opacity:1;
+  margin:2px 0 6px 17px;
+  border-left-color:var(--line-strong);
+}
+.side .side-sub-inner{min-height:0;overflow:hidden}
+
+#side [data-lesson-children]{
+  display:grid!important;
+  grid-template-rows:0fr;
+  opacity:0;
+  margin:0 0 0 17px;
+  padding:0 0 0 10px!important;
+  border-left:1px solid var(--line);
+  transition:grid-template-rows .24s var(--ease),opacity .18s ease,margin .24s var(--ease),border-color .18s ease;
+}
+#side [data-lesson-children].open{
+  grid-template-rows:1fr;
+  opacity:1;
+  margin:2px 0 8px 17px;
+  padding:2px 0 2px 10px!important;
+  border-left-color:var(--line-strong);
+}
+#side .lesson-children-inner{min-height:0;overflow:hidden}
+
+/* 2) 首页 Bento 方形存档卡片 */
+.lib-section + .lib-section{margin-top:28px}
+.lib-bento{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(216px,1fr));
+  gap:16px;
+}
+.lib-grid.online-grid{
+  grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
+  gap:10px;
+}
+
+.arc.tile{
+  position:relative;
+  min-height:226px;
+  border-radius:16px!important;
+  border:1px solid var(--line);
+  background:var(--panel);
+  box-shadow:var(--card-shadow-soft);
+  overflow:hidden;
+  cursor:pointer;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  transition:transform .26s var(--ease-out),border-color .22s ease,box-shadow .26s var(--ease-out);
+}
+.arc.tile::before{
+  display:block;
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(240px 190px at 88% 16%,color-mix(in srgb,var(--c,var(--accent)) 8.5%,transparent),transparent 72%);
+  opacity:.85;transition:opacity .26s ease;
+}
+.arc.tile:hover{
+  transform:translateY(-4px);
+  border-color:color-mix(in srgb,var(--c,var(--accent)) 36%,var(--line-strong));
+  box-shadow:0 16px 36px -18px color-mix(in srgb,var(--c,var(--accent)) 34%,rgba(15,23,42,.22)),0 2px 6px rgba(15,23,42,.05);
+}
+.arc.tile:hover::before{opacity:1}
+.arc.tile:active{transform:translateY(-2px) scale(.99)}
+[data-theme="dark"] .arc.tile::before{
+  background:radial-gradient(250px 200px at 88% 16%,color-mix(in srgb,var(--c,var(--accent)) 18%,transparent),transparent 72%);
+}
+[data-theme="dark"] .arc.tile:hover{
+  box-shadow:0 18px 40px -16px rgba(0,0,0,.78),0 0 0 1px color-mix(in srgb,var(--c,var(--accent)) 42%,transparent),inset 0 1px 0 rgba(255,255,255,.08);
+}
+
+/* 放大扁平几何背景图 + 渐隐遮罩 */
+.tile-art{
+  position:absolute;right:-4px;top:14px;width:156px;height:156px;
+  pointer-events:none;color:var(--c,var(--accent));
+  -webkit-mask-image:linear-gradient(155deg,#000 42%,rgba(0,0,0,.22) 86%,transparent 100%);
+  mask-image:linear-gradient(155deg,#000 42%,rgba(0,0,0,.22) 86%,transparent 100%);
+  transition:transform .36s var(--ease-out);
+}
+[data-theme="dark"] .tile-art{color:color-mix(in srgb,var(--c,var(--accent)) 64%,#ffffff)}
+.arc.tile:hover .tile-art{transform:scale(1.04) translate(-2px,2px)}
+
+.tile-svg{display:block;width:100%;height:100%;overflow:visible}
+.tile-svg .svg-plane{fill:currentColor;stroke:none;opacity:.085;transform-origin:center;transition:opacity .28s ease,transform .36s var(--ease-out)}
+.tile-svg .svg-main{stroke:currentColor;stroke-width:2.05;stroke-dasharray:100;stroke-dashoffset:0;opacity:.42;transition:opacity .22s ease}
+.tile-svg .svg-detail{stroke:currentColor;stroke-width:1.45;stroke-dasharray:100;stroke-dashoffset:0;opacity:.27;transition:opacity .22s ease}
+.tile-svg .svg-node{fill:currentColor;stroke:none;opacity:.36;transition:opacity .24s ease}
+
+@keyframes tileStrokeDraw{
+  0%{stroke-dashoffset:100;opacity:.22}
+  100%{stroke-dashoffset:0;opacity:.92}
+}
+@keyframes tileDetailDraw{
+  0%{stroke-dashoffset:100;opacity:0}
+  100%{stroke-dashoffset:0;opacity:.72}
+}
+@keyframes tilePlaneBloom{
+  0%{opacity:.04;transform:scale(.95)}
+  100%{opacity:.17;transform:scale(1)}
+}
+.arc.tile:hover .tile-svg .svg-main{animation:tileStrokeDraw .68s var(--ease-out) both}
+.arc.tile:hover .tile-svg .svg-detail{animation:tileDetailDraw .62s var(--ease-out) .12s both}
+.arc.tile:hover .tile-svg .svg-plane{animation:tilePlaneBloom .52s var(--ease-out) .18s both}
+.arc.tile:hover .tile-svg .svg-node{opacity:.88}
+
+/* 顶部徽标与快捷动作 */
+.tile-top{
+  position:relative;z-index:2;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:13px 14px 0;
+}
+.tile-ver{
+  font-family:var(--mono);font-size:10.5px;color:var(--muted);
+  background:color-mix(in srgb,var(--panel) 80%,transparent);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  padding:2px 7px;border-radius:6px;border:1px solid var(--line);
+  font-variant-numeric:tabular-nums;
+}
+.tile-acts{
+  display:flex;gap:5px;
+  opacity:0;transform:translateY(-2px);
+  transition:opacity .18s ease,transform .18s var(--ease-out);
+}
+.arc.tile:hover .tile-acts,.arc.tile:focus-within .tile-acts{opacity:1;transform:none}
+.tile-btn{
+  height:24px;padding:0 8px;border-radius:6px;
+  border:1px solid var(--line);
+  background:color-mix(in srgb,var(--panel) 90%,transparent);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  color:var(--ink-2);font-size:11.5px;font-weight:500;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;
+}
+.tile-btn.icon{width:24px;padding:0}
+.tile-btn:hover{background:var(--panel);border-color:var(--line-strong);color:var(--ink)}
+
+/* 底部磨玻璃渐隐信息坞 */
+.tile-dock{
+  position:relative;z-index:2;margin-top:auto;
+  padding:30px 16px 15px;
+  background:linear-gradient(to bottom,transparent 0%,color-mix(in srgb,var(--panel) 84%,transparent) 38%,color-mix(in srgb,var(--panel) 98%,transparent) 100%);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+}
+.tile-title{
+  font-family:var(--serif);font-size:17px;font-weight:650;
+  line-height:1.3;letter-spacing:-.015em;color:var(--ink);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.tile-sub{
+  margin-top:3px;font-size:12px;color:var(--muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.tile-foot{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  margin-top:11px;padding-top:9px;
+  border-top:1px solid color-mix(in srgb,var(--line) 82%,transparent);
+}
+.tile-nums{
+  display:flex;flex-wrap:wrap;gap:4px 10px;
+  font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;
+}
+.tile-nums b{color:var(--ink-2);font-weight:600;margin-right:2px}
+.tile-go{
+  font-size:13px;color:var(--muted);flex:0 0 auto;
+  transition:transform .2s var(--ease-out),color .2s ease;
+}
+.arc.tile:hover .tile-go{transform:translateX(3px);color:var(--c,var(--accent))}
+
+/* 3) Hero FLIP 卡片放大展开整页转场 */
+.hero-morph{
+  position:fixed;z-index:160;overflow:hidden;pointer-events:none;
+  background:var(--panel);
+  border:1px solid var(--line-strong);
+  box-shadow:0 24px 60px -18px rgba(15,23,42,.24);
+  display:flex;flex-direction:column;justify-content:flex-end;
+  transition:
+    left .36s var(--ease-out),
+    top .36s var(--ease-out),
+    width .36s var(--ease-out),
+    height .36s var(--ease-out),
+    border-radius .36s var(--ease-out),
+    opacity .2s ease;
+}
+.hero-morph.expanding{border-color:transparent;box-shadow:none}
+.hero-morph.done{opacity:0}
+.hero-morph-art{
+  position:absolute;right:6%;top:10%;
+  width:min(240px,38%);height:min(240px,48%);
+  color:var(--c,var(--accent));opacity:.26;
+  transition:transform .36s var(--ease-out),opacity .3s ease;
+}
+.hero-morph.expanding .hero-morph-art{transform:scale(1.12);opacity:.14}
+.hero-morph-title{
+  position:relative;z-index:2;padding:24px 28px;
+  font-family:var(--serif);font-size:22px;font-weight:600;color:var(--ink);
+  transition:opacity .22s ease,transform .28s ease;
+}
+.hero-morph.expanding .hero-morph-title{opacity:.12;transform:translateY(-4px)}
