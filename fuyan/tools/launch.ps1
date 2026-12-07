@@ -1,4 +1,4 @@
-# Shared automatic Windows launcher.
+﻿# Shared automatic Windows launcher.
 param(
   [switch]$CheckOnly,
   [Parameter(ValueFromRemainingArguments = $true)]
@@ -16,6 +16,11 @@ try {
   $nodeExe = [string]($result | Select-Object -Last 1)
   if (-not (Test-Path -LiteralPath $nodeExe)) { throw 'Runtime preparation failed.' }
   if ($CheckOnly) { exit 0 }
+  $nativeShell = Join-Path $root '再捞我一下.exe'
+  if ((-not $ServerArgs -or $ServerArgs.Count -eq 0) -and (Test-Path -LiteralPath $nativeShell)) {
+    Start-Process -FilePath $nativeShell -WorkingDirectory $root
+    exit 0
+  }
   & $nodeExe (Join-Path $root 'server.js') @ServerArgs
   exit $LASTEXITCODE
 } catch {
