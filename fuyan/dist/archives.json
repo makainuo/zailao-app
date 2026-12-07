@@ -28,12 +28,12 @@
    "id": "cardiovascular",
    "title": "心血管系统",
    "subtitle": "期末精简复习 · 重点大题 · 16 课讲义与真题库",
-   "version": "2.2.0",
+   "version": "2.2.1",
    "accent": "#B83B3B",
    "notes": "18 英文名解 · 4 简答（含长征教班考情与 IE 外科）· 2 病例 · 16 课逐课讲义 · 236 题",
-   "size": 136286,
+   "size": 136281,
    "updatedAt": "2026-12-07",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/cardiovascular-2.2.0.zip"
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/cardiovascular-2.2.1.zip"
   },
   {
    "id": "urogenital",
