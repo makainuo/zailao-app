@@ -1,8 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none" stroke="#2b3242" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
-  <title>心血管系统 · 几何心脏与大血管</title>
-  <path d="M48 77C32 65 18 52 18 35.5 18 24.5 26 17 36 17c5.5 0 9.5 3 12 8 2.5-5 6.5-8 12-8 10 0 18 7.5 18 18.5C78 52 64 65 48 77z"/>
-  <path d="M43 21c0-8.5 7-13 15-13 6 0 11 4 12 10" stroke-width="2.6"/>
-  <path d="M49 10.5V5M56 8V3M63 10l3-4.5" stroke-width="2.2"/>
-  <path d="M35 17c-2-5-6-7-11-7" stroke-width="2.4" opacity=".8"/>
-  <path d="M24 46h11l4-10 5 21 6-26 5 20 4-5h13" stroke-width="2.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" stroke="#2b3242" stroke-linecap="round" stroke-linejoin="round">
+  <title>心血管系统</title>
+  <path stroke-width="4.8" d="M35 23v21M45 23v18"/>
+  <ellipse stroke-width="4.8" cx="40" cy="23" rx="5" ry="2.1"/>
+  <path stroke-width="4.8" d="M51 42c0-15 9-23 20-21 7 1.2 12.5 6 14.3 13.5"/>
+  <path stroke-width="4.8" d="M60 41c0-6.5 3.6-10.5 8.2-9.8 3.2.5 5.4 2.6 6.4 5.5"/>
+  <path stroke-width="4.8" d="M57 22l-1.8-7.5M61 21l-1.5-7M66 20.5v-7.5M70 21v-7.5M74.5 22.5l2.2-7M78.2 24.5l2.2-6.8"/>
+  <path stroke-width="2.8" opacity=".72" d="M55.2 14.5l4.3-.5M66 13h4M76.7 15.5l3.7 2.2"/>
+  <path stroke-width="4.8" d="M53 53c3-11 13-17 26-17h12M63 57c2-7 8-11 16-11h12"/>
+  <ellipse stroke-width="4.8" cx="91" cy="41" rx="2.2" ry="5"/>
+  <path stroke-width="4.8" d="M35 44c-11 6-14 21-8 34 7 15 25 24 41 25 11 .5 19-6.5 19-18 0-11-4.5-22-11-31"/>
+  <path stroke-width="2.8" opacity=".72" d="M32 61c11 4 24 3 36-3"/>
+  <path stroke-width="2.8" opacity=".72" d="M57 59c3 11 8 22 14 33"/>
+  <path stroke-width="2.8" opacity=".72" d="M60 69c-8 4-15 7-22 8M64 78c-7 3-13 6-18 8M62 72c6-1 12-1 17 1M67 83c5-1 10 0 14 2"/>
+  <path stroke-width="2.8" opacity=".72" d="M35 47c4 2 8 2 12 0"/>
 </svg>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" stroke="#2b3242" stroke-linecap="round" stroke-linejoin="round">
+  <title>血液系统</title>
+  <ellipse stroke-width="4.8" cx="46" cy="64" rx="28" ry="20" transform="rotate(-18 46 64)"/>
+  <path stroke-width="4.8" d="M32 64c4-6 17-9 25-5"/>
+  <path stroke-width="2.8" opacity=".72" d="M34 69c7 4 19 1 25-6"/>
+  <path stroke-width="2.8" opacity=".72" d="M24 68c4 8 15 12 28 9"/>
+  <ellipse stroke-width="4.8" cx="84" cy="86" rx="16" ry="10.5" transform="rotate(22 84 86)"/>
+  <path stroke-width="2.8" opacity=".72" d="M76 84c4-2 11-1 15 3M77 88c4 2 10 2 14-1"/>
+  <circle stroke-width="4.8" cx="82" cy="36" r="19"/>
+  <path stroke-width="4.8" d="M73 30c-3 2-3 8 1 10 3 1.5 6 0 7.5-2.5 1-1.5 2.5-1 3 .5 1 2.5-2 4.5-4 6-2.5 2-2 6 1.5 7 4 1 8.5-2 8.5-6 0-2.5-1.5-4.5-3-5.5-1.2-.8-1-2.5.4-3.2 2.8-1.4 5-4 4-7.3-1-3.3-5.5-4.5-8.4-2.5-2 1.3-2.5 3.5-4 4-1.5.5-2.5-1.2-6.5-.5z"/>
+  <circle fill="#2b3242" stroke="none" cx="70" cy="43" r="1.3"/>
+  <circle fill="#2b3242" stroke="none" cx="95" cy="40" r="1.3"/>
+  <path stroke-width="4.8" d="M35 28c3 0 5 2 5 5s-2 5-5 5-5-2-5-5 2-5 5-5z"/>
+  <path stroke-width="2.8" opacity=".72" d="M35 28v-4.5M40 31l4-2M39 36.5l3.5 3M31 36.5l-3.5 2.5M30.5 31l-4-1.5"/>
+  <circle fill="#2b3242" stroke="none" cx="24" cy="93" r="2.2"/>
+</svg>

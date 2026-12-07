@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" stroke="#2b3242" stroke-linecap="round" stroke-linejoin="round">
+  <title>妇产科学</title>
+  <path stroke-width="4.8" d="M43 37c4-6 10-9 17-9s13 3 17 9"/>
+  <path stroke-width="4.8" d="M41 47c1 14 9 23 12 34v16M79 47c-1 14-9 23-12 34v16"/>
+  <path stroke-width="4.8" d="M53 97c3 2.5 11 2.5 14 0"/>
+  <path stroke-width="2.8" opacity=".72" d="M49 41c4-3 18-3 22 0-3 11-7 21-11 31-4-10-8-20-11-31z"/>
+  <path stroke-width="2.8" opacity=".72" d="M60 72v24"/>
+  <path stroke-width="4.8" d="M43 37c-13-6-27-1-30 11-1 5 1 9 5 10"/>
+  <path stroke-width="4.8" d="M41 44c-10-4-19-1-22 6"/>
+  <path stroke-width="2.8" opacity=".72" d="M18 58l-4 4M19 54l-5 1M21 51l-3-3"/>
+  <path stroke-width="4.8" d="M77 37c13-6 27-1 30 11 1 5-1 9-5 10"/>
+  <path stroke-width="4.8" d="M79 44c10-4 19-1 22 6"/>
+  <path stroke-width="2.8" opacity=".72" d="M102 58l4 4M101 54l5 1M99 51l3-3"/>
+  <ellipse stroke-width="4.8" cx="27" cy="60" rx="8.5" ry="5.5" transform="rotate(-18 27 60)"/>
+  <ellipse stroke-width="4.8" cx="93" cy="60" rx="8.5" ry="5.5" transform="rotate(18 93 60)"/>
+  <path stroke-width="2.8" opacity=".72" d="M35 58l10-3M85 58l-10-3"/>
+  <circle fill="#2b3242" stroke="none" cx="25" cy="60" r="1.6"/>
+  <circle fill="#2b3242" stroke="none" cx="95" cy="60" r="1.6"/>
+</svg>

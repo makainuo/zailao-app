@@ -1,8 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none" stroke="#2b3242" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
-  <title>泌尿系统 · 双肾、输尿管与膀胱</title>
-  <path d="M29 16c-11 0-17 8.5-17 20s6.5 20 16 20c5.5 0 8.5-3.5 8.5-9 0-4.5-3.5-7-3.5-11s3.5-6.5 3.5-11c0-5.5-2.5-9-7.5-9z"/>
-  <path d="M67 16c11 0 17 8.5 17 20s-6.5 20-16 20c-5.5 0-8.5-3.5-8.5-9 0-4.5 3.5-7 3.5-11s-3.5-6.5-3.5-11c0-5.5 2.5-9 7.5-9z"/>
-  <path d="M31 36l-9-8M31 36H20M31 36l-9 8M65 36l9-8M65 36h11M65 36l9 8" stroke-width="2.2" opacity=".78"/>
-  <path d="M35 43c0 12 4 19 7 25M61 43c0 12-4 19-7 25" stroke-width="2.5"/>
-  <path d="M35 72c0-6 5.5-9 13-9s13 3 13 9-5.5 11-13 11-13-4.5-13-11z" stroke-width="2.8"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" stroke="#2b3242" stroke-linecap="round" stroke-linejoin="round">
+  <title>泌尿系统</title>
+  <path stroke-width="4.8" d="M35 25c-10 0-17 9-17 21s7 21 17 21c6 0 10-4 10-10 0-4-3-6-3-11s3-7 3-11c0-6-4-10-10-10z"/>
+  <path stroke-width="4.8" d="M85 21c10 0 17 9 17 21s-7 21-17 21c-6 0-10-4-10-10 0-4 3-6 3-11s-3-7-3-11c0-6 4-10 10-10z"/>
+  <path stroke-width="2.8" opacity=".72" d="M41 46h-8l-5-8M33 46h-7M33 46l-5 9"/>
+  <path stroke-width="2.8" opacity=".72" d="M79 42h8l5-8M87 42h7M87 42l5 9"/>
+  <path stroke-width="2.8" opacity=".72" d="M26 33c-3 4-4 8-4 13s1 9 4 13M94 29c3 4 4 8 4 13s-1 9-4 13"/>
+  <path stroke-width="2.8" opacity=".72" d="M43 43h17M60 39h17"/>
+  <path stroke-width="4.8" d="M42 48c7 3 10 12 10 22v8"/>
+  <path stroke-width="4.8" d="M78 44c-7 3-10 13-10 26v8"/>
+  <path stroke-width="4.8" d="M45 83c0-4 6-7 15-7s15 3 15 7c0 10-6 18-15 20-9-2-15-10-15-20z"/>
+  <path stroke-width="2.8" opacity=".72" d="M51 85c3 2 15 2 18 0"/>
+  <path stroke-width="4.8" d="M60 103v5"/>
 </svg>

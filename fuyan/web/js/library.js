@@ -2,7 +2,7 @@
 import { state, $, esc, fmtDate, toast, openModal, closeModal, confirmDialog } from './core.js';
 import { api } from './api.js';
 import { App } from './app.js';
-import { subjectArtSvg, subjectArtUrl } from './subject-art.js';
+import { subjectArtSvg, subjectArtUrl, subjectArtColor, resolveSubjectKey } from './subject-art.js';
 
 function sourceLabel(m) {
   const s = m.source || {};
@@ -13,10 +13,9 @@ function sourceLabel(m) {
 /* 学科线稿图标：文件名 = 存档 id，放在 /brand/subjects/。
    新增一门课时把 id 加进 SUBJECT_ART 并放同名 SVG；未收录的用 default.svg。
    设计规则见 docs/06-器官线稿图标实验.md。 */
-const artVar = (id) => `--art:url('${subjectArtUrl(id)}')`;
+const artVar = (id, title = '') => `--art:url('${subjectArtUrl(id, title)}')`;
 
-const SUBJECT_COLORS = ['#A2534A', '#3F8279', '#5A63C4', '#A9813C', '#8068A8', '#4F8563', '#B4645C', '#4E7A96'];
-const SUBJECT_ACCENTS = { digestive: '#A2534A', infectious: '#3F8279' };
+const SUBJECT_COLORS = ['#C44D4B', '#2B7A78', '#B5653B', '#2F7D63', '#3A7CA5', '#A63446', '#5356C8', '#4A6572', '#B07D2B', '#6C5CE7', '#B85D7B', '#5A63C4'];
 function colorHash(id) {
   let h = 0;
   for (const ch of String(id || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -24,7 +23,8 @@ function colorHash(id) {
 }
 function subjectColor(a, index = 0) {
   if (!a) return SUBJECT_COLORS[0];
-  if (SUBJECT_ACCENTS[a.id]) return SUBJECT_ACCENTS[a.id];
+  const key = resolveSubjectKey(a.id, a.title);
+  if (key !== 'default') return subjectArtColor(a.id, a.title);
   if (a.accent && !/^#b4552d$/i.test(a.accent)) return a.accent;
   return colorHash(a.id || index);
 }
@@ -62,7 +62,7 @@ function heroTile(m, index, progress) {
         <button class="btn sm ghost" type="button" data-more="${esc(m.id)}" title="更多操作"><svg class="ico" viewBox="0 0 16 16"><use href="#i-more"/></svg></button>
       </div>
     </div>
-    <div class="tile-art hero-art">${subjectArtSvg(m.id)}</div>
+    <div class="tile-art hero-art">${subjectArtSvg(m.id, m.title)}</div>
     <div class="tile-bar"><span style="width:${donePct}%"></span></div>
   </article>`;
 }
@@ -79,7 +79,7 @@ function card(m, index = 0, orderNo = 1) {
         <button class="tile-btn icon" type="button" data-more="${esc(m.id)}" title="更多操作"><svg class="ico" viewBox="0 0 16 16"><use href="#i-more"/></svg></button>
       </div>
     </div>
-    <div class="tile-art">${subjectArtSvg(m.id)}</div>
+    <div class="tile-art">${subjectArtSvg(m.id, m.title)}</div>
     <div class="tile-meta">
       <div class="tile-title">${esc(m.title)}</div>
       <div class="tile-sub-row">
@@ -95,7 +95,7 @@ function onlineCard(it, idx = 0) {
   const installed = (state.archives || []).some((a) => a.id === it.id);
   const color = subjectColor(it, idx + 2);
   return `
-    <div class="arc" data-catalog-id="${esc(it.id)}" style="--arc-accent:${esc(color)};--c:${esc(color)};${artVar(it.id)}">
+    <div class="arc" data-catalog-id="${esc(it.id)}" style="--arc-accent:${esc(color)};--c:${esc(color)};${artVar(it.id, it.title)}">
       <button class="arc-head" type="button" aria-expanded="false" title="展开在线存档信息">
         <span class="arc-art"></span>
         <span class="arc-title">${esc(it.title || it.id)}</span>
@@ -121,7 +121,7 @@ function renderLibrarySide(archives, activeId) {
   side.hidden = false;
   const recent = archives.find((a) => a.id === activeId) || archives[0];
   const courses = archives.map((a, i) => `
-    <a href="#/read/${encodeURIComponent(a.id)}" class="${a.id === activeId ? 'on' : ''}" title="${esc(a.title)}" style="--c:${esc(subjectColor(a, i))};${artVar(a.id)}">
+    <a href="#/read/${encodeURIComponent(a.id)}" class="${a.id === activeId ? 'on' : ''}" title="${esc(a.title)}" style="--c:${esc(subjectColor(a, i))};${artVar(a.id, a.title)}">
       <span class="course-art"></span>
       <span class="t">${esc(a.title)}</span>
     </a>`).join('');
