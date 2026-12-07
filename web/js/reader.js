@@ -234,6 +234,7 @@ export async function render(params, query) {
       if (veil) veil.remove();
       iframe.style.visibility = 'visible';
       iframe.style.opacity = '1';
+      window.dispatchEvent(new CustomEvent('fuyan:reader-shown'));
       // WKWebView 在 pageZoom≠1 或父层带合成滤镜时，iframe 的滚轮偶尔会被吞掉。
       // 先让浏览器按默认行为滚；80ms 后 scrollY 仍没变才手动补一次，不与原生滚动叠加。
       if (!iframe.dataset.wheelFix) {
@@ -402,14 +403,17 @@ function buildSideToc(items) {
     const sub = wrap.querySelector('.side-sub');
     if (!a || !sub || !sid || !bySection.has(sid) || a.dataset.toc === '1') return;
     const heads = bySection.get(sid);
-    sub.innerHTML = `<button class="side-sub-item head" data-el="">本章开头</button>` +
-      heads.map((h) => `<button class="side-sub-item l${Number(h.level) || 2}" data-el="${esc(h.id)}" title="${esc(h.title)}">${esc(h.title)}</button>`).join('');
+    sub.innerHTML = `<div class="side-sub-inner"><button class="side-sub-item head" data-el="">本章开头</button>` +
+      heads.map((h) => `<button class="side-sub-item l${Number(h.level) || 2}" data-el="${esc(h.id)}" title="${esc(h.title)}">${esc(h.title)}</button>`).join('') +
+      `</div>`;
     sub.hidden = false;
     a.dataset.toc = '1';
     a.classList.add('has-sub');
+    a.setAttribute('aria-expanded', wrap.classList.contains('open') ? 'true' : 'false');
     a.addEventListener('click', (e) => {
       e.preventDefault();
-      wrap.classList.toggle('open');
+      const open = wrap.classList.toggle('open');
+      a.setAttribute('aria-expanded', open ? 'true' : 'false');
     });
     sub.querySelectorAll('.side-sub-item').forEach((b) => {
       b.onclick = (e) => {
@@ -430,7 +434,11 @@ function buildSideToc(items) {
 function expandSideFor(sid) {
   if (!sid) return;
   const wrap = document.querySelector(`#side .side-item[data-for="${String(sid).replace(/["\\]/g, '\\$&')}"]`);
-  if (wrap && wrap.querySelector('.side-sub')) wrap.classList.add('open');
+  if (wrap && wrap.querySelector('.side-sub')) {
+    wrap.classList.add('open');
+    const a = wrap.querySelector('a[data-section]');
+    if (a) a.setAttribute('aria-expanded', 'true');
+  }
 }
 
 function titleOfSection(manifest, sid) {

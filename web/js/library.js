@@ -2,6 +2,7 @@
 import { state, $, esc, fmtDate, toast, openModal, closeModal, confirmDialog } from './core.js';
 import { api } from './api.js';
 import { App } from './app.js';
+import { subjectArtSvg, subjectArtUrl } from './subject-art.js';
 
 function statLine(m) {
   const parts = [];
@@ -23,8 +24,7 @@ function sourceLabel(m) {
 /* 学科线稿图标：文件名 = 存档 id，放在 /brand/subjects/。
    新增一门课时把 id 加进 SUBJECT_ART 并放同名 SVG；未收录的用 default.svg。
    设计规则见 docs/06-器官线稿图标实验.md。 */
-const SUBJECT_ART = ['infectious', 'urogenital', 'digestive', 'cardiovascular'];
-const artVar = (id) => `--art:url('/brand/subjects/${SUBJECT_ART.includes(id) ? id : 'default'}.svg')`;
+const artVar = (id) => `--art:url('${subjectArtUrl(id)}')`;
 
 const SUBJECT_COLORS = ['#A2534A', '#3F8279', '#5A63C4', '#A9813C', '#8068A8', '#4F8563', '#B4645C', '#4E7A96'];
 const SUBJECT_ACCENTS = { digestive: '#A2534A', infectious: '#3F8279' };
@@ -42,27 +42,49 @@ function subjectColor(a, index = 0) {
 
 function card(m, index = 0) {
   const color = subjectColor(m, index);
-  return `<div class="arc" data-id="${esc(m.id)}" style="--arc-accent:${esc(color)};--c:${esc(color)};${artVar(m.id)}">
-    <button class="arc-head" type="button" aria-expanded="false" title="展开存档信息">
-      <span class="arc-art"></span>
-      <span class="arc-title">${esc(m.title)}</span>
-      <span class="arc-badge">v${esc(m.version || '')}</span>
-      <span class="arc-chev"><svg class="ico" viewBox="0 0 16 16"><use href="#i-chevron"/></svg></span>
-    </button>
-    <div class="arc-body">
-      <div class="sub">${esc(m.subtitle || '')}${m.version ? ' · v' + esc(m.version) : ''}</div>
-      <div class="nums">${statLine(m)}</div>
-      <div class="meta">
-        <span class="tag plain">${sourceLabel(m)}</span>
-        <span>${m.builtAt ? fmtDate(m.builtAt) : ''}</span>
-        <div class="acts">
-          <button class="btn sm" data-open="${esc(m.id)}">打开</button>
-          <button class="btn sm" data-quiz="${esc(m.id)}" ${m.quiz && m.quiz.total ? '' : 'disabled'}>刷题</button>
-          <button class="btn sm" data-more="${esc(m.id)}" title="更多操作"><svg class="ico" viewBox="0 0 16 16"><use href="#i-more"/></svg></button>
-        </div>
+  const qTotal = (m.quiz && m.quiz.total) || 0;
+  return `<article class="arc tile" data-id="${esc(m.id)}" data-color="${esc(color)}" data-title="${esc(m.title)}" tabindex="0" role="button" aria-label="打开 ${esc(m.title)}" style="--arc-accent:${esc(color)};--c:${esc(color)};">
+    <div class="tile-art">${subjectArtSvg(m.id)}</div>
+    <div class="tile-top">
+      <span class="tile-ver">v${esc(m.version || '')}</span>
+      <div class="tile-acts">
+        ${qTotal ? `<button class="tile-btn" type="button" data-quiz="${esc(m.id)}" title="开始刷题">刷题</button>` : ''}
+        <button class="tile-btn icon" type="button" data-more="${esc(m.id)}" title="更多操作"><svg class="ico" viewBox="0 0 16 16"><use href="#i-more"/></svg></button>
       </div>
     </div>
-  </div>`;
+    <div class="tile-dock">
+      <div class="tile-title">${esc(m.title)}</div>
+      <div class="tile-sub">${esc(m.subtitle || sourceLabel(m))}</div>
+      <div class="tile-foot">
+        <div class="tile-nums">${statLine(m)}</div>
+        <span class="tile-go" aria-hidden="true">→</span>
+      </div>
+    </div>
+  </article>`;
+}
+
+function onlineCard(it, idx = 0) {
+  const installed = (state.archives || []).some((a) => a.id === it.id);
+  const color = subjectColor(it, idx + 2);
+  return `
+    <div class="arc" data-catalog-id="${esc(it.id)}" style="--arc-accent:${esc(color)};--c:${esc(color)};${artVar(it.id)}">
+      <button class="arc-head" type="button" aria-expanded="false" title="展开在线存档信息">
+        <span class="arc-art"></span>
+        <span class="arc-title">${esc(it.title || it.id)}</span>
+        ${installed ? '<span class="tag plain">已安装</span>' : ''}
+        <span class="arc-badge">${it.version ? 'v' + esc(it.version) : '在线'}</span>
+        <span class="arc-chev"><svg class="ico" viewBox="0 0 16 16"><use href="#i-chevron"/></svg></span>
+      </button>
+      <div class="arc-body">
+        <div class="sub">${esc(it.subtitle || '')}</div>
+        <div class="nums">${it.notes ? `<span>${esc(it.notes)}</span>` : ''}</div>
+        <div class="meta">
+          <span class="tag plain">${it.size ? Math.round(it.size / 1024) + ' KB' : '在线'}</span>
+          <span>${esc(it.updatedAt || '')}</span>
+          <div class="acts"><button class="btn sm" data-curl='${esc(JSON.stringify(it.url || ''))}'>${installed ? '重新下载' : '下载导入'}</button></div>
+        </div>
+      </div>
+    </div>`;
 }
 
 function renderLibrarySide(archives, activeId) {
@@ -108,7 +130,7 @@ export async function render() {
   const recentStats = recent ? statLine(recent) : '';
   const donePct = recent && recent.quiz && recent.quiz.total ? Math.min(100, Math.round(doneQ / recent.quiz.total * 100)) : 0;
   const continueCard = recent ? `
-    <div class="continue-card">
+    <div class="continue-card" data-id="${esc(recent.id)}" data-color="${esc(accent)}" data-title="${esc(recent.title)}">
       <div class="continue-cover" style="--c:${esc(accent)};${artVar(recent.id)}">
         <span class="cc-art"></span>
       </div>
@@ -125,7 +147,7 @@ export async function render() {
           <span>${readNav ? '上次读到《' + esc(readNav.title) + '》' : '还没开始阅读'}${recent.quiz && recent.quiz.total ? ` · 已做 ${doneQ} / ${recent.quiz.total} 题` : ''}</span>
         </div>
       </div>
-      <a class="btn primary" href="#/read/${encodeURIComponent(recent.id)}">继续阅读</a>
+      <a class="btn primary" href="#/read/${encodeURIComponent(recent.id)}" data-expand-read="${esc(recent.id)}">继续阅读</a>
     </div>` : '';
   main.innerHTML = `<div class="wrap">
     <div class="lib-hero">
@@ -151,18 +173,16 @@ export async function render() {
       </div>
       <button class="btn soft" id="btn-convert">选择文件</button>
     </div>
-    <div class="lib-columns">
-      <section class="lib-col">
-        <div class="col-head"><h3>本地存档</h3><span>${archives.length} 门</span></div>
-        ${archives.length ? `<div class="lib-grid">${archives.map((m, i) => card(m, i)).join('')}</div>`
-          : `<div class="lib-empty"><div class="big">还没有存档</div>
-             <p>选择一份复习资料，或导入已有的课程存档包。</p></div>`}
-      </section>
-      <section class="lib-col">
-        <div class="col-head"><h3>GitHub 在线存档</h3><span>作者发布</span></div>
-        <div id="online-catalog"></div>
-      </section>
-    </div>
+    <section class="lib-section">
+      <div class="col-head"><h3>本地存档</h3><span>${archives.length} 门</span></div>
+      ${archives.length ? `<div class="lib-bento">${archives.map((m, i) => card(m, i)).join('')}</div>`
+        : `<div class="lib-empty"><div class="big">还没有存档</div>
+           <p>选择一份复习资料，或导入已有的课程存档包。</p></div>`}
+    </section>
+    <section class="lib-section">
+      <div class="col-head"><h3>GitHub 在线存档</h3><span>作者发布</span></div>
+      <div id="online-catalog"></div>
+    </section>
   </div>`;
 
   renderLibrarySide(archives, recent ? recent.id : '');
@@ -219,29 +239,7 @@ async function loadCatalog() {
       host.innerHTML = `<div class="col-empty">作者还没有发布在线存档。</div>`;
       return;
     }
-    host.innerHTML = `<div class="lib-grid">${r.items.map((it, idx) => {
-      const installed = (state.archives || []).some((a) => a.id === it.id);
-      const color = subjectColor(it, idx + 2);
-      return `
-        <div class="arc" data-catalog-id="${esc(it.id)}" style="--arc-accent:${esc(color)};--c:${esc(color)};${artVar(it.id)}">
-          <button class="arc-head" type="button" aria-expanded="false" title="展开在线存档信息">
-            <span class="arc-art"></span>
-            <span class="arc-title">${esc(it.title || it.id)}</span>
-            ${installed ? '<span class="tag plain">已安装</span>' : ''}
-            <span class="arc-badge">${it.version ? 'v' + esc(it.version) : '在线'}</span>
-            <span class="arc-chev"><svg class="ico" viewBox="0 0 16 16"><use href="#i-chevron"/></svg></span>
-          </button>
-          <div class="arc-body">
-            <div class="sub">${esc(it.subtitle || '')}</div>
-            <div class="nums">${it.notes ? `<span>${esc(it.notes)}</span>` : ''}</div>
-            <div class="meta">
-              <span class="tag plain">${it.size ? Math.round(it.size / 1024) + ' KB' : '在线'}</span>
-              <span>${esc(it.updatedAt || '')}</span>
-              <div class="acts"><button class="btn sm" data-curl='${esc(JSON.stringify(it.url || ''))}'>${installed ? '重新下载' : '下载导入'}</button></div>
-            </div>
-          </div>
-        </div>`;
-    }).join('')}</div>`;
+    host.innerHTML = `<div class="lib-grid online-grid">${r.items.map((it, idx) => onlineCard(it, idx)).join('')}</div>`;
     bindArcToggles(host);
     host.querySelectorAll('[data-curl]').forEach((b) => {
       b.onclick = async (e) => {
@@ -341,6 +339,39 @@ function bindArcToggles(root) {
 
 function bindCards(root) {
   bindArcToggles(root);
+  root.querySelectorAll('.arc.tile').forEach((tile) => {
+    const launch = () => {
+      const id = tile.dataset.id;
+      if (!id) return;
+      App.expandTo(tile, `#/read/${encodeURIComponent(id)}`, {
+        id,
+        title: tile.dataset.title || '',
+        color: tile.dataset.color || '',
+      });
+    };
+    tile.onclick = (e) => {
+      if (e.target.closest('[data-quiz],[data-more]')) return;
+      launch();
+    };
+    tile.onkeydown = (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target === tile) {
+        e.preventDefault();
+        launch();
+      }
+    };
+  });
+  root.querySelectorAll('[data-expand-read]').forEach((btn) => {
+    btn.onclick = (e) => {
+      e.preventDefault();
+      const id = btn.dataset.expandRead;
+      const cardEl = btn.closest('.continue-card');
+      App.expandTo(cardEl, `#/read/${encodeURIComponent(id)}`, {
+        id,
+        title: cardEl?.dataset.title || '',
+        color: cardEl?.dataset.color || '',
+      });
+    };
+  });
   root.querySelectorAll('[data-open]').forEach((b) => {
     b.onclick = (e) => { e.stopPropagation(); App.go(`#/read/${b.dataset.open}`); };
   });

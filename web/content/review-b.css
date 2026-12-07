@@ -2,11 +2,11 @@
    B 主题：与外壳一致的复习工作台
    ========================================================================== */
 .review-board{
-  --review-bg:#FAF9F6;
+  --review-bg:#F7F8FA;
   --review-panel:#FFFFFF;
-  --review-soft-bg:#F4F3EE;
-  --review-text:#181A1F;
-  --review-ink-2:#2D323E;
+  --review-soft-bg:#F3F5F9;
+  --review-text:#111318;
+  --review-ink-2:#343A46;
   --review-muted:#667085;
   --review-border:rgba(15,23,42,.085);
   --review-border-strong:rgba(15,23,42,.15);
@@ -20,11 +20,11 @@
   -webkit-font-smoothing:antialiased;
 }
 [data-theme="dark"] .review-board{
-  --review-bg:#101319;
+  --review-bg:#0D0F14;
   --review-panel:#161A23;
   --review-soft-bg:#1B202C;
-  --review-text:#EDF0F5;
-  --review-ink-2:#CFD5E0;
+  --review-text:#F1F3F7;
+  --review-ink-2:#C8CEDB;
   --review-muted:#8B93A7;
   --review-border:rgba(255,255,255,.08);
   --review-border-strong:rgba(255,255,255,.15);
