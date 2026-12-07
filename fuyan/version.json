@@ -1,8 +1,8 @@
 {
-  "version": "0.4.0",
-  "update": 15,
-  "notes": "全新 Swiss Bento 首页与 12 学科解剖线稿图标、Windows 原生 WebView2 桌面外壳（顶栏随主题同步）、按钮中心圆形扩散切换浅/深色动效，并修复在线存档卡片联动拉伸。",
-  "url": "https://github.com/makainuo/zailao-app/releases/download/v0.4.0/zailao-v0.4.0.zip",
+  "version": "0.4.1",
+  "update": 16,
+  "notes": "首页默认展示本学期待考课程槽位（点击可一键复制给 AI Agent 的制作指令，导入自动替换对应卡片），并优化打开课程卡片时背景色平滑渐变为正文底色。",
+  "url": "https://github.com/makainuo/zailao-app/releases/download/v0.4.1/zailao-v0.4.1.zip",
   "capabilities": [
     "lesson-navigation",
     "in-app-updates"

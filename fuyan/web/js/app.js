@@ -148,6 +148,16 @@ export function expandTo(sourceEl, hash, meta = {}) {
     return;
   }
 
+  const rootStyle = getComputedStyle(document.documentElement);
+  const srcStyle = getComputedStyle(sourceEl);
+  const startBg = srcStyle.backgroundColor || rootStyle.getPropertyValue('--panel').trim() || '#ffffff';
+  const startBorder = srcStyle.borderColor || 'transparent';
+  const isDark = document.documentElement.dataset.theme === 'dark';
+  const archMeta = meta.id ? (state.archives || []).find((a) => a.id === meta.id) : null;
+  const endBg = (!isDark && archMeta?.theme?.bg)
+    ? archMeta.theme.bg
+    : (rootStyle.getPropertyValue('--bg').trim() || (isDark ? '#0D0F14' : '#F7F8FA'));
+
   const morph = document.createElement('div');
   morph.className = 'hero-morph';
   morph.setAttribute('aria-hidden', 'true');
@@ -157,6 +167,9 @@ export function expandTo(sourceEl, hash, meta = {}) {
     top: `${target.top}px`,
     width: `${target.width}px`,
     height: `${target.height}px`,
+    backgroundColor: endBg,
+    borderRadius: '0px',
+    border: '1px solid transparent',
   });
   morph.innerHTML = `<div class="hero-morph-details">
     <div class="hero-morph-art">${meta.id ? subjectArtSvg(meta.id, meta.title || '') : ''}</div>
@@ -164,12 +177,26 @@ export function expandTo(sourceEl, hash, meta = {}) {
   </div>`;
   document.body.appendChild(morph);
 
-  // 先按阅读区尺寸排版，再用变换从卡片的位置与大小展开。
+  // 先按阅读区尺寸排版，再用变换从卡片的位置与大小展开，同时把底色自然过渡到目标正文背景色。
   const from = `translate(${rect.left - target.left}px, ${rect.top - target.top}px) `
     + `scale(${rect.width / target.width}, ${rect.height / target.height})`;
-  const animation = morph.animate([{ transform: from }, { transform: 'none' }], {
-    duration: 220,
-    easing: 'cubic-bezier(.22, .61, .36, 1)',
+  const animation = morph.animate([
+    {
+      transform: from,
+      backgroundColor: startBg,
+      borderRadius: '18px',
+      borderColor: startBorder,
+    },
+    {
+      transform: 'none',
+      backgroundColor: endBg,
+      borderRadius: '0px',
+      borderColor: 'transparent',
+    },
+  ], {
+    duration: 280,
+    easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+    fill: 'forwards',
   });
   heroMorph = { hash, element: morph, animation };
   go(hash);
