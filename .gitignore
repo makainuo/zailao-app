@@ -25,3 +25,4 @@ dist-test/
 .DS_Store
 Thumbs.db
 _dev/
+tools/win-shell/lib/

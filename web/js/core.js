@@ -256,6 +256,11 @@ export function applyTheme(theme) {
   try {
     window.dispatchEvent(new CustomEvent('fuyan:theme', { detail: t }));
   } catch (_) {}
+  try {
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.postMessage({ type: 'theme', theme: t });
+    }
+  } catch (_) {}
 }
 
 let systemThemeBound = false;
