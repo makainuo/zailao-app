@@ -1943,7 +1943,7 @@ html,body{background:var(--canvas);color:var(--ink)}
 .tile-exam-date{
   margin:4px 0;color:var(--ink-2);font-size:12px;font-variant-numeric:tabular-nums;
 }
-.arc.tile.tile-exam{cursor:default}
+.arc.tile.tile-exam{cursor:pointer}
 .arc.tile.tile-exam:active{transform:translateY(-4px)}
 .tile-exam .tile-sub{display:block}
 .tile-acts{

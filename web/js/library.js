@@ -106,15 +106,85 @@ function card(m, index = 0, orderNo = 1, exam) {
 
 function pendingExamTile(exam) {
   const color = subjectArtColor(exam.subject);
-  return `<article class="arc tile tile-exam" style="--c:${esc(color)}">
-    <div class="tile-head">${examBadge}</div>
+  return `<article class="arc tile tile-exam" data-pending-subject="${esc(exam.subject)}" data-pending-title="${esc(exam.title)}" data-pending-date="${esc(exam.date)}" data-pending-period="${esc(exam.period || '')}" tabindex="0" role="button" aria-label="${esc(exam.title)} 待做，点击导入或复制 Agent 制作指令" style="--c:${esc(color)}">
+    <div class="tile-head">${examBadge}<span class="tile-index">${esc(exam.subject)}</span></div>
     <div class="tile-art">${subjectArtSvg(exam.subject)}</div>
     <div class="tile-meta">
       <div class="tile-title">${esc(exam.title)}</div>
       ${examDate(exam)}
-      <span class="tile-sub">待导入存档</span>
+      <div class="tile-sub-row">
+        <span class="tile-sub">导入存档 · 或复制 Agent 指令</span>
+        <span class="tile-go" aria-hidden="true">→</span>
+      </div>
     </div>
   </article>`;
+}
+
+function buildAgentPrompt(exam) {
+  const dateLine = exam.date ? `${exam.date}${exam.period ? ' ' + exam.period : ''}` : '待定';
+  return [
+    `请帮我为「再捞我一下」制作《${exam.title}》课程存档包（fuyan/archive@1），要求导入后直接填进首页对应的「${exam.title}」待做卡片槽位：`,
+    ``,
+    `1. 存档目录与槽位 ID（关键，勿修改）：`,
+    `   - ZIP 根目录为 \`${exam.subject}/\`，\`manifest.json\` 的 \`"id"\` 必须严格写为 \`"${exam.subject}"\`，\`"title"\` 写为 \`"${exam.title}"\`。`,
+    `   - 这样导入后会自动替换首页「${exam.title}（${dateLine}）」待做卡，并自动匹配对应学科解剖线稿图标。`,
+    `2. 必需文件结构：`,
+    `   - \`${exam.subject}/manifest.json\`（\`schema: "fuyan/archive@1"\`、\`id: "${exam.subject}"\`、\`title\`、\`subtitle\`、\`version: "1.0.0"\`、\`nav[]\`、\`quiz\` 统计）`,
+    `   - \`${exam.subject}/content.html\`（完整无 \`<script>\` 的 HTML 讲义；\`nav[].sectionId\` 对应各章节 \`<section id="...">\`；如需自定义极简正文排版可在 \`<main class="review-board">\` 标注，且适配浅色 \`#F7F8FA\` / 深色 \`#0D0F14\`）`,
+    `   - \`${exam.subject}/questions.json\`（可选，\`schema: "fuyan/questions@1"\`，含单选/多选题干、选项、答案、解析与专题标签）`,
+    `3. 格式规范参考仓库文档：https://github.com/makainuo/zailao-app/blob/master/fuyan/docs/存档格式与制作.md`,
+    `4. 打包要求：ZIP 内中文文件名必须带 UTF-8 标志位（推荐用 Python \`zipfile\` 打包，避免 Windows 解压乱码）。`,
+    ``,
+    `下面我会提供本课程的课件、重点或题库资料，请据此整理并输出可直接导入的 \`${exam.subject}.zip\`。`,
+  ].join('\n');
+}
+
+function openPendingExamModal(exam) {
+  const promptText = buildAgentPrompt(exam);
+  openModal(
+    `<h3>${esc(exam.title)}</h3>
+     <p class="sub">待做槽位 · <code>manifest.id = "${esc(exam.subject)}"</code>${exam.date ? ` · 考试 ${esc(exam.date)}` : ''}</p>
+     <p style="font-size:13px;line-height:1.65;color:var(--ink-2);margin:0 0 12px">
+       用 AI Agent（Claude / Codex / Antigravity 等）制作本课存档时，只要把 <code>manifest.json</code> 的 <code>id</code> 设为 <code>${esc(exam.subject)}</code>，导入 <code>.zip</code> 后就会自动替换首页这张待做卡片并匹配专属图标。
+     </p>
+     <div class="btns" style="display:flex;flex-direction:column;gap:8px">
+       <button class="btn primary" type="button" data-pa="copy-prompt">复制给 AI / Agent 的制作指令</button>
+       <button class="btn" type="button" data-pa="zip"><svg class="ico" viewBox="0 0 16 16"><use href="#i-plus"/></svg>已有存档包（.zip）直接导入</button>
+       <button class="btn soft" type="button" data-pa="doc"><svg class="ico" viewBox="0 0 16 16"><use href="#i-book"/></svg>直接识别讲义 / 题库文档导入</button>
+     </div>`,
+    {
+      onMount(box) {
+        box.querySelector('[data-pa="copy-prompt"]').onclick = async (e) => {
+          const b = e.currentTarget;
+          try {
+            await navigator.clipboard.writeText(promptText);
+            b.textContent = '已复制！直接粘贴给你的 Agent 即可';
+            toast(`已复制「${exam.title}」Agent 制作指令（id=${exam.subject}）`, 'ok', 4200);
+          } catch (_) {
+            // fallback textarea copy
+            const ta = document.createElement('textarea');
+            ta.value = promptText;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+            b.textContent = '已复制！直接粘贴给你的 Agent 即可';
+            toast(`已复制「${exam.title}」Agent 制作指令（id=${exam.subject}）`, 'ok', 4200);
+          }
+        };
+        box.querySelector('[data-pa="zip"]').onclick = async (e) => {
+          closeModal();
+          await doImport('zip', e.currentTarget);
+        };
+        box.querySelector('[data-pa="doc"]').onclick = async () => {
+          closeModal();
+          await runConvert($('#btn-convert'));
+        };
+      },
+    }
+  );
 }
 
 function onlineCard(it, idx = 0) {
@@ -448,6 +518,21 @@ function bindCards(root) {
       if ((e.key === 'Enter' || e.key === ' ') && e.target === tile) {
         e.preventDefault();
         launch();
+      }
+    };
+  });
+  root.querySelectorAll('.tile-exam[data-pending-subject]').forEach((tile) => {
+    const openPending = () => openPendingExamModal({
+      subject: tile.dataset.pendingSubject || '',
+      title: tile.dataset.pendingTitle || '',
+      date: tile.dataset.pendingDate || '',
+      period: tile.dataset.pendingPeriod || '',
+    });
+    tile.onclick = openPending;
+    tile.onkeydown = (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target === tile) {
+        e.preventDefault();
+        openPending();
       }
     };
   });
