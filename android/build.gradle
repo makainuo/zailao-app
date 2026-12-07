@@ -1,0 +1,41 @@
+plugins {
+    id "com.android.application" version "8.2.2"
+}
+
+android {
+    namespace "com.zailao.courses"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.zailao.courses"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "0.1.0"
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    sourceSets.main.assets.srcDir(layout.buildDirectory.dir("generated/shared-assets"))
+    sourceSets.main.res.srcDir(layout.buildDirectory.dir("generated/shared-res"))
+}
+
+tasks.register("copyDesktopAssets", Copy) {
+    into layout.buildDirectory.dir("generated/shared-assets")
+    from("../fuyan/web") {
+        include "brand/logo.svg", "brand/subjects/*.svg"
+        include "content/runtime.js", "content/overlay.css", "content/overlay-b.css"
+    }
+}
+
+tasks.register("copyLauncherIcon", Copy) {
+    from "../fuyan/assets/icon.png"
+    into layout.buildDirectory.dir("generated/shared-res/drawable-nodpi")
+    rename "icon.png", "zailao_icon.png"
+}
+
+tasks.named("preBuild") {
+    dependsOn "copyDesktopAssets", "copyLauncherIcon"
+}

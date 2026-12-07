@@ -1,0 +1,14 @@
+html { overflow-x: hidden; }
+body { overflow-wrap: anywhere; -webkit-text-size-adjust: 100%; }
+main, section, article { min-width: 0; }
+[hidden] { display: none !important; }
+.mobile-table-scroll, .table-wrap { max-width: 100%; overflow-x: auto; }
+pre { max-width: 100%; overflow-x: auto; }
+img { max-width: 100%; height: auto; }
+summary, details > header { touch-action: manipulation; }
+
+@media (max-width: 540px) {
+  body { --maxw: 100%; }
+  h1, h2, h3 { overflow-wrap: anywhere; }
+  .workspace-section, .wrap, .content { max-width: 100%; }
+}
