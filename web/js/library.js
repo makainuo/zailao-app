@@ -44,13 +44,15 @@ function card(m, index = 0) {
   const color = subjectColor(m, index);
   const qTotal = (m.quiz && m.quiz.total) || 0;
   return `<article class="arc tile" data-id="${esc(m.id)}" data-color="${esc(color)}" data-title="${esc(m.title)}" tabindex="0" role="button" aria-label="打开 ${esc(m.title)}" style="--arc-accent:${esc(color)};--c:${esc(color)};">
-    <div class="tile-art">${subjectArtSvg(m.id)}</div>
-    <div class="tile-top">
-      <span class="tile-ver">v${esc(m.version || '')}</span>
-      <div class="tile-acts">
-        ${qTotal ? `<button class="tile-btn" type="button" data-quiz="${esc(m.id)}" title="开始刷题">刷题</button>` : ''}
-        <button class="tile-btn icon" type="button" data-more="${esc(m.id)}" title="更多操作"><svg class="ico" viewBox="0 0 16 16"><use href="#i-more"/></svg></button>
+    <div class="tile-stage">
+      <div class="tile-top">
+        <span class="tile-ver">v${esc(m.version || '')}</span>
+        <div class="tile-acts">
+          ${qTotal ? `<button class="tile-btn" type="button" data-quiz="${esc(m.id)}" title="开始刷题">刷题</button>` : ''}
+          <button class="tile-btn icon" type="button" data-more="${esc(m.id)}" title="更多操作"><svg class="ico" viewBox="0 0 16 16"><use href="#i-more"/></svg></button>
+        </div>
       </div>
+      <div class="tile-art">${subjectArtSvg(m.id)}</div>
     </div>
     <div class="tile-dock">
       <div class="tile-title">${esc(m.title)}</div>
