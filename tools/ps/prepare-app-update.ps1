@@ -4,12 +4,13 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = [IO.Path]::GetFullPath($Destination)
 if (Test-Path -LiteralPath $root) { throw 'Update staging directory already exists.' }
 $prefix = $root + [IO.Path]::DirectorySeparatorChar
 $blocked = @('data', 'user', 'archives', 'exports', 'tmp', 'node_modules', 'config.json', 'runtime.json', '.git')
-$archive = [IO.Compression.ZipFile]::OpenRead($Zip)
+$archive = [IO.Compression.ZipFile]::Open($Zip, [IO.Compression.ZipArchiveMode]::Read, [Text.Encoding]::UTF8)
 try {
   $paths = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
   $total = 0L
