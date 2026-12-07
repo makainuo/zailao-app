@@ -1744,7 +1744,8 @@ html,body{background:var(--canvas);color:var(--ink)}
 
 .arc.tile{
   position:relative;
-  min-height:226px;
+  min-height:258px;
+  padding:10px 10px 12px;
   border-radius:16px!important;
   border:1px solid var(--line);
   background:var(--panel);
@@ -1753,103 +1754,120 @@ html,body{background:var(--canvas);color:var(--ink)}
   cursor:pointer;
   display:flex;
   flex-direction:column;
-  justify-content:space-between;
+  justify-content:flex-start;
   transition:transform .26s var(--ease-out),border-color .22s ease,box-shadow .26s var(--ease-out);
 }
-.arc.tile::before{
-  display:block;
-  content:"";position:absolute;inset:0;pointer-events:none;
-  background:radial-gradient(240px 190px at 88% 16%,color-mix(in srgb,var(--c,var(--accent)) 8.5%,transparent),transparent 72%);
-  opacity:.85;transition:opacity .26s ease;
-}
+.arc.tile::before{display:none!important}
 .arc.tile:hover{
   transform:translateY(-4px);
-  border-color:color-mix(in srgb,var(--c,var(--accent)) 36%,var(--line-strong));
+  border-color:color-mix(in srgb,var(--c,var(--accent)) 38%,var(--line-strong));
   box-shadow:0 16px 36px -18px color-mix(in srgb,var(--c,var(--accent)) 34%,rgba(15,23,42,.22)),0 2px 6px rgba(15,23,42,.05);
 }
-.arc.tile:hover::before{opacity:1}
 .arc.tile:active{transform:translateY(-2px) scale(.99)}
-[data-theme="dark"] .arc.tile::before{
-  background:radial-gradient(250px 200px at 88% 16%,color-mix(in srgb,var(--c,var(--accent)) 18%,transparent),transparent 72%);
-}
 [data-theme="dark"] .arc.tile:hover{
-  box-shadow:0 18px 40px -16px rgba(0,0,0,.78),0 0 0 1px color-mix(in srgb,var(--c,var(--accent)) 42%,transparent),inset 0 1px 0 rgba(255,255,255,.08);
+  box-shadow:0 18px 40px -16px rgba(0,0,0,.78),0 0 0 1px color-mix(in srgb,var(--c,var(--accent)) 44%,transparent),inset 0 1px 0 rgba(255,255,255,.08);
 }
 
-/* 放大扁平几何背景图 + 渐隐遮罩 */
-.tile-art{
-  position:absolute;right:-4px;top:14px;width:156px;height:156px;
-  pointer-events:none;color:var(--c,var(--accent));
-  -webkit-mask-image:linear-gradient(155deg,#000 42%,rgba(0,0,0,.22) 86%,transparent 100%);
-  mask-image:linear-gradient(155deg,#000 42%,rgba(0,0,0,.22) 86%,transparent 100%);
-  transition:transform .36s var(--ease-out);
+/* 上方独立画廊展台：工程微点阵 + 无遮挡居中器官矢量 */
+.tile-stage{
+  position:relative;
+  height:136px;
+  flex:0 0 136px;
+  border-radius:11px;
+  overflow:hidden;
+  display:grid;
+  place-items:center;
+  background-color:var(--panel-2);
+  background-image:
+    radial-gradient(circle at 50% 54%,color-mix(in srgb,var(--c,var(--accent)) 10%,transparent),transparent 70%),
+    radial-gradient(color-mix(in srgb,var(--c,var(--accent)) 16%,var(--line-strong)) 1px,transparent 1px);
+  background-size:100% 100%,16px 16px;
+  background-position:0 0,8px 8px;
+  box-shadow:inset 0 0 0 1px var(--line);
+  transition:background-color .22s ease,box-shadow .22s ease;
 }
-[data-theme="dark"] .tile-art{color:color-mix(in srgb,var(--c,var(--accent)) 64%,#ffffff)}
-.arc.tile:hover .tile-art{transform:scale(1.04) translate(-2px,2px)}
+.arc.tile:hover .tile-stage{
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c,var(--accent)) 28%,var(--line));
+}
+[data-theme="dark"] .tile-stage{
+  background-color:color-mix(in srgb,var(--panel-2) 88%,var(--canvas));
+  background-image:
+    radial-gradient(circle at 50% 54%,color-mix(in srgb,var(--c,var(--accent)) 18%,transparent),transparent 70%),
+    radial-gradient(color-mix(in srgb,var(--c,var(--accent)) 22%,rgba(255,255,255,.12)) 1px,transparent 1px);
+}
+
+.tile-art{
+  position:relative;z-index:1;
+  width:100px;height:100px;
+  pointer-events:none;
+  color:var(--c,var(--accent));
+  transition:transform .34s var(--ease-out);
+}
+[data-theme="dark"] .tile-art{color:color-mix(in srgb,var(--c,var(--accent)) 68%,#ffffff)}
+.arc.tile:hover .tile-art{transform:scale(1.06)}
 
 .tile-svg{display:block;width:100%;height:100%;overflow:visible}
-.tile-svg .svg-plane{fill:currentColor;stroke:none;opacity:.085;transform-origin:center;transition:opacity .28s ease,transform .36s var(--ease-out)}
-.tile-svg .svg-main{stroke:currentColor;stroke-width:2.05;stroke-dasharray:100;stroke-dashoffset:0;opacity:.42;transition:opacity .22s ease}
-.tile-svg .svg-detail{stroke:currentColor;stroke-width:1.45;stroke-dasharray:100;stroke-dashoffset:0;opacity:.27;transition:opacity .22s ease}
-.tile-svg .svg-node{fill:currentColor;stroke:none;opacity:.36;transition:opacity .24s ease}
+.tile-svg .svg-plane{fill:currentColor;stroke:none;opacity:.12;transform-origin:center;transition:opacity .28s ease,transform .36s var(--ease-out)}
+.tile-svg .svg-main{stroke:currentColor;stroke-width:2.35;stroke-dasharray:100;stroke-dashoffset:0;opacity:.76;transition:opacity .22s ease}
+.tile-svg .svg-detail{stroke:currentColor;stroke-width:1.65;stroke-dasharray:100;stroke-dashoffset:0;opacity:.52;transition:opacity .22s ease}
+.tile-svg .svg-node{fill:currentColor;stroke:none;opacity:.58;transition:opacity .24s ease}
 
 @keyframes tileStrokeDraw{
-  0%{stroke-dashoffset:100;opacity:.22}
-  100%{stroke-dashoffset:0;opacity:.92}
+  0%{stroke-dashoffset:100;opacity:.28}
+  100%{stroke-dashoffset:0;opacity:1}
 }
 @keyframes tileDetailDraw{
   0%{stroke-dashoffset:100;opacity:0}
-  100%{stroke-dashoffset:0;opacity:.72}
+  100%{stroke-dashoffset:0;opacity:.86}
 }
 @keyframes tilePlaneBloom{
-  0%{opacity:.04;transform:scale(.95)}
-  100%{opacity:.17;transform:scale(1)}
+  0%{opacity:.05;transform:scale(.95)}
+  100%{opacity:.20;transform:scale(1)}
 }
 .arc.tile:hover .tile-svg .svg-main{animation:tileStrokeDraw .68s var(--ease-out) both}
 .arc.tile:hover .tile-svg .svg-detail{animation:tileDetailDraw .62s var(--ease-out) .12s both}
 .arc.tile:hover .tile-svg .svg-plane{animation:tilePlaneBloom .52s var(--ease-out) .18s both}
-.arc.tile:hover .tile-svg .svg-node{opacity:.88}
+.arc.tile:hover .tile-svg .svg-node{opacity:.95}
 
-/* 顶部徽标与快捷动作 */
+/* 顶部徽标与快捷动作（停靠在展台四角，不压居中插画） */
 .tile-top{
-  position:relative;z-index:2;
+  position:absolute;top:8px;left:9px;right:9px;z-index:2;
   display:flex;align-items:center;justify-content:space-between;
-  padding:13px 14px 0;
+  pointer-events:none;
 }
 .tile-ver{
-  font-family:var(--mono);font-size:10.5px;color:var(--muted);
-  background:color-mix(in srgb,var(--panel) 80%,transparent);
-  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
-  padding:2px 7px;border-radius:6px;border:1px solid var(--line);
+  font-family:var(--mono);font-size:10px;color:var(--muted);
+  background:color-mix(in srgb,var(--panel) 88%,transparent);
+  padding:2px 6px;border-radius:5px;border:1px solid var(--line);
   font-variant-numeric:tabular-nums;
 }
 .tile-acts{
-  display:flex;gap:5px;
+  display:flex;gap:4px;pointer-events:auto;
   opacity:0;transform:translateY(-2px);
   transition:opacity .18s ease,transform .18s var(--ease-out);
 }
 .arc.tile:hover .tile-acts,.arc.tile:focus-within .tile-acts{opacity:1;transform:none}
 .tile-btn{
-  height:24px;padding:0 8px;border-radius:6px;
+  height:23px;padding:0 7px;border-radius:6px;
   border:1px solid var(--line);
-  background:color-mix(in srgb,var(--panel) 90%,transparent);
-  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
-  color:var(--ink-2);font-size:11.5px;font-weight:500;cursor:pointer;
+  background:var(--panel);
+  color:var(--ink-2);font-size:11px;font-weight:500;cursor:pointer;
   display:inline-flex;align-items:center;justify-content:center;
+  box-shadow:0 1px 2px rgba(15,23,42,.06);
 }
-.tile-btn.icon{width:24px;padding:0}
-.tile-btn:hover{background:var(--panel);border-color:var(--line-strong);color:var(--ink)}
+.tile-btn.icon{width:23px;padding:0}
+.tile-btn:hover{border-color:var(--line-strong);color:var(--ink)}
 
-/* 底部磨玻璃渐隐信息坞 */
+/* 下方干净文字底座（彻底去掉模糊遮挡） */
 .tile-dock{
-  position:relative;z-index:2;margin-top:auto;
-  padding:30px 16px 15px;
-  background:linear-gradient(to bottom,transparent 0%,color-mix(in srgb,var(--panel) 84%,transparent) 38%,color-mix(in srgb,var(--panel) 98%,transparent) 100%);
-  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  position:relative;z-index:2;
+  flex:1;display:flex;flex-direction:column;
+  padding:12px 6px 2px;
+  background:transparent;
 }
 .tile-title{
-  font-family:var(--serif);font-size:17px;font-weight:650;
-  line-height:1.3;letter-spacing:-.015em;color:var(--ink);
+  font-family:var(--serif);font-size:16.5px;font-weight:650;
+  line-height:1.32;letter-spacing:-.015em;color:var(--ink);
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
 }
 .tile-sub{
@@ -1858,7 +1876,7 @@ html,body{background:var(--canvas);color:var(--ink)}
 }
 .tile-foot{
   display:flex;align-items:center;justify-content:space-between;gap:8px;
-  margin-top:11px;padding-top:9px;
+  margin-top:auto;padding-top:10px;
   border-top:1px solid color-mix(in srgb,var(--line) 82%,transparent);
 }
 .tile-nums{
