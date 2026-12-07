@@ -27,6 +27,10 @@ ROOT_ITEMS = (
     "启动再捞我一下.bat",
     "启动再捞我一下.vbs",
     "start.vbs",
+    "再捞我一下.exe",
+    "Microsoft.Web.WebView2.Core.dll",
+    "Microsoft.Web.WebView2.WinForms.dll",
+    "WebView2Loader.dll",
     ".gitignore",
     ".gitattributes",
 )

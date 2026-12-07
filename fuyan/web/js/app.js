@@ -122,65 +122,57 @@ export function go(hash) {
   else location.hash = hash;
 }
 
+let heroMorph = null;
+
+function clearHeroMorph() {
+  if (!heroMorph) return;
+  heroMorph.animation.cancel();
+  heroMorph.element.remove();
+  heroMorph = null;
+}
+
 export function expandTo(sourceEl, hash, meta = {}) {
+  if (heroMorph?.hash === hash) return;
+  clearHeroMorph();
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const isE2E = new URLSearchParams(location.search).has('e2e');
-  if (!sourceEl || reduced || isE2E || !sourceEl.getBoundingClientRect) {
+  if (!sourceEl?.animate || reduced || isE2E) {
     go(hash);
     return;
   }
-  document.querySelectorAll('.hero-morph').forEach((el) => el.remove());
 
   const rect = sourceEl.getBoundingClientRect();
-  const topEl = $('#top');
-  const sideEl = $('#side');
-  const topH = topEl ? topEl.getBoundingClientRect().height : 46;
-  const sideCollapsed = document.body.classList.contains('side-collapsed');
-  const sideW = (sideEl && !sideEl.hidden && !sideCollapsed) ? sideEl.getBoundingClientRect().width : 0;
-  const targetLeft = Math.round(sideW);
-  const targetTop = Math.round(topH);
-  const targetW = Math.max(320, Math.round(window.innerWidth - targetLeft));
-  const targetH = Math.max(240, Math.round(window.innerHeight - targetTop));
+  const target = $('#main').getBoundingClientRect();
+  if (!rect.width || !rect.height || !target.width || !target.height) {
+    go(hash);
+    return;
+  }
 
   const morph = document.createElement('div');
   morph.className = 'hero-morph';
+  morph.setAttribute('aria-hidden', 'true');
   if (meta.color) morph.style.setProperty('--c', meta.color);
-  morph.style.left = `${rect.left}px`;
-  morph.style.top = `${rect.top}px`;
-  morph.style.width = `${rect.width}px`;
-  morph.style.height = `${rect.height}px`;
-  morph.style.borderRadius = getComputedStyle(sourceEl).borderRadius || '16px';
-  morph.innerHTML = `
+  Object.assign(morph.style, {
+    left: `${target.left}px`,
+    top: `${target.top}px`,
+    width: `${target.width}px`,
+    height: `${target.height}px`,
+  });
+  morph.innerHTML = `<div class="hero-morph-details">
     <div class="hero-morph-art">${meta.id ? subjectArtSvg(meta.id, meta.title || '') : ''}</div>
-    ${meta.title ? `<div class="hero-morph-title">${esc(meta.title)}</div>` : ''}`;
+    ${meta.title ? `<div class="hero-morph-title">${esc(meta.title)}</div>` : ''}
+  </div>`;
   document.body.appendChild(morph);
 
-  // Force layout before expanding
-  void morph.offsetWidth;
-
-  let done = false;
-  const startedAt = performance.now();
-  const finish = () => {
-    if (done) return;
-    done = true;
-    const wait = Math.max(0, 300 - (performance.now() - startedAt));
-    setTimeout(() => {
-      morph.classList.add('done');
-      setTimeout(() => morph.remove(), 220);
-    }, wait);
-  };
-  window.addEventListener('fuyan:reader-shown', finish, { once: true });
-  setTimeout(finish, 950);
-
-  requestAnimationFrame(() => {
-    morph.classList.add('expanding');
-    morph.style.left = `${targetLeft}px`;
-    morph.style.top = `${targetTop}px`;
-    morph.style.width = `${targetW}px`;
-    morph.style.height = `${targetH}px`;
-    morph.style.borderRadius = '0px';
-    go(hash);
+  // 先按阅读区尺寸排版，再用变换从卡片的位置与大小展开。
+  const from = `translate(${rect.left - target.left}px, ${rect.top - target.top}px) `
+    + `scale(${rect.width / target.width}, ${rect.height / target.height})`;
+  const animation = morph.animate([{ transform: from }, { transform: 'none' }], {
+    duration: 220,
+    easing: 'cubic-bezier(.22, .61, .36, 1)',
   });
+  heroMorph = { hash, element: morph, animation };
+  go(hash);
 }
 
 export function setCrumbs(html) {
@@ -192,6 +184,14 @@ let routeSeq = 0;
 async function route() {
   const seq = ++routeSeq;
   const { view, params, query } = parseRoute();
+  const transition = heroMorph;
+  if (transition?.hash === hashNow()) {
+    // 展开时保留首页，把阅读器排版和正文加载留给展开结束后。
+    await transition.animation.finished.catch(() => {});
+    if (seq !== routeSeq || heroMorph !== transition || hashNow() !== transition.hash) return;
+  } else {
+    clearHeroMorph();
+  }
   const mod = views[view] || views.library;
   // 任何一次路由切换都先销毁旧视图：同视图重进（quiz/a → quiz/b、重复 go）也要清监听和定时器
   if (current && current.destroy) {
@@ -215,6 +215,17 @@ async function route() {
   }
   if (seq !== routeSeq) return; // 已经有更新的路由，别用旧结果覆盖
   updateHeader();
+  if (transition && heroMorph === transition) {
+    transition.hash = null;
+    transition.animation = transition.element.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 120,
+      easing: 'ease-out',
+      fill: 'forwards',
+    });
+    transition.animation.finished.then(() => {
+      if (heroMorph === transition) clearHeroMorph();
+    }, () => {});
+  }
 }
 
 function syncSidebarToggle() {
@@ -288,19 +299,21 @@ export function renderSide(manifest, activeSectionId) {
     a.addEventListener('click', (e) => {
       // 阅读器内：直接滚动，不重新加载 iframe
       if (a.dataset.toc === '1') return; // 目录模式下由阅读器接管（点击展开/收起）
-      if (a.classList.contains('has-lesson-sub') && a.classList.contains('on')) {
-        const gid = a.getAttribute('aria-controls');
-        const grp = gid && document.getElementById(gid);
-        if (grp) {
+      const reader = state.reader;
+      if (reader && a.classList.contains('has-lesson-sub')) {
+        const group = document.getElementById(a.getAttribute('aria-controls'));
+        if (group) {
           e.preventDefault();
-          const nowOpen = grp.classList.toggle('open');
-          a.setAttribute('aria-expanded', String(nowOpen));
+          const open = group.inert;
+          setSideDisclosure(a, group, open);
+          if (open && !a.classList.contains('on')) reader.goto(a.dataset.section);
+          else markSideActive(reader.fy.api.currentSection());
           return;
         }
       }
-      if (state.reader && state.reader.goto) {
+      if (reader) {
         e.preventDefault();
-        state.reader.goto(a.dataset.section || '');
+        reader.goto(a.dataset.section || '');
       }
     });
   });
@@ -326,6 +339,7 @@ function arrangeLessonLinks(side, nav) {
       group = document.createElement('div');
       group.id = 'lesson-children-' + entry.parent;
       group.dataset.lessonChildren = entry.parent;
+      group.inert = true;
       const inner = document.createElement('div');
       inner.className = 'lesson-children-inner';
       group.append(inner);
@@ -340,20 +354,26 @@ function arrangeLessonLinks(side, nav) {
   }
 }
 
-export function markSideActive(sectionId) {
-  const active = [...document.querySelectorAll('#side a[data-section]')]
-    .find((link) => link.dataset.section === sectionId);
-  const lesson = active?.dataset.lessonParent || sectionId;
-  document.querySelectorAll('#side [data-lesson-children]').forEach((group) => {
-    const open = group.dataset.lessonChildren === lesson;
-    group.classList.toggle('open', open);
-    const parent = [...document.querySelectorAll('#side a[aria-controls]')]
-      .find((link) => link.getAttribute('aria-controls') === group.id);
-    parent?.setAttribute('aria-expanded', String(open));
-  });
-  document.querySelectorAll('#side a[data-section]').forEach((a) => {
-    a.classList.toggle('on', a.dataset.section === sectionId);
-  });
+export function setSideDisclosure(link, panel, open) {
+  const container = panel.classList.contains('side-sub') ? panel.parentElement : panel;
+  container.classList.toggle('open', open);
+  panel.inert = !open;
+  link.setAttribute('aria-expanded', String(open));
+}
+
+export function markSideActive(sectionId, { expand = false } = {}) {
+  const links = [...document.querySelectorAll('#side a[data-section]')];
+  const active = links.find((link) => link.dataset.section === sectionId);
+  const parent = active?.dataset.lessonParent
+    ? links.find((link) => link.dataset.section === active.dataset.lessonParent)
+    : null;
+  const owner = parent || active;
+  const panel = owner?.hasAttribute('aria-controls')
+    ? document.getElementById(owner.getAttribute('aria-controls'))
+    : null;
+  if (expand && panel) setSideDisclosure(owner, panel, true);
+  const visible = parent && panel?.inert ? parent : active;
+  links.forEach((link) => link.classList.toggle('on', link === visible));
 }
 
 /* ---------------------------------------------------------------- 启动 */
@@ -433,7 +453,7 @@ async function boot() {
 
 function bindHeader() {
   $('#btn-search').onclick = () => openSearch();
-  $('#btn-theme').onclick = () => toggleTheme();
+  $('#btn-theme').onclick = (e) => toggleTheme(e);
   $('#btn-settings').onclick = () => go('#/settings');
   $('#btn-back').onclick = navBack;
   $('#btn-forward').onclick = navForward;
@@ -587,6 +607,7 @@ export const App = {
   setCrumbs,
   renderSide,
   markSideActive,
+  setSideDisclosure,
   updateNoteCount,
   archiveCache,
   updateHeader,

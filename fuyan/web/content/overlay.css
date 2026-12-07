@@ -30,6 +30,24 @@ details[data-exam="backup"]{border-left:3px solid rgba(180,83,45,.45);padding-le
   background-color: rgba(15, 118, 110, .25);
 }
 
+/* ---------- 正文折叠 ---------- */
+@supports selector(details::details-content) and (interpolate-size: allow-keywords) {
+  @media (prefers-reduced-motion: no-preference) {
+    details::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      opacity: 0;
+      overflow: clip;
+      transition: block-size .22s ease, opacity .22s ease, content-visibility .22s allow-discrete;
+    }
+    details[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+    }
+    details.fy-details-instant::details-content { transition: none; }
+  }
+}
+
 /* ---------- 跳转闪烁 ---------- */
 .fy-flash {
   animation: fyFlash 1.6s ease;

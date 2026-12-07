@@ -38,7 +38,18 @@ function briefMeta(m) {
   return sourceLabel(m);
 }
 
-function heroTile(m, index, progress) {
+const examBadge = '<span class="tile-exam-badge">待做</span>';
+
+function examDate(exam) {
+  const [, month, day] = exam.date.split('-');
+  return `<div class="tile-exam-date"><time datetime="${esc(exam.date)}">${Number(month)}月${Number(day)}日</time>${exam.period ? ` · ${esc(exam.period)}` : ''}</div>`;
+}
+
+function examLabel(exam) {
+  return exam ? `，考试日期 ${esc(exam.date)}` : '';
+}
+
+function heroTile(m, index, progress, exam) {
   const color = subjectColor(m, index);
   const qTotal = (m.quiz && m.quiz.total) || 0;
   const doneQ = progress && progress.quiz && progress.quiz.records ? Object.keys(progress.quiz.records).length : 0;
@@ -47,13 +58,14 @@ function heroTile(m, index, progress) {
   const donePct = qTotal ? Math.min(100, Math.round(doneQ / qTotal * 100)) : 0;
   const statusLine = `${readNav ? '上次读到《' + esc(readNav.title) + '》' : '准备开始阅读'}${qTotal ? ` · 已做 ${doneQ} / ${qTotal} 题` : ''}`;
 
-  return `<article class="arc tile tile-hero" data-id="${esc(m.id)}" data-color="${esc(color)}" data-title="${esc(m.title)}" tabindex="0" role="button" aria-label="继续学习 ${esc(m.title)}" style="--arc-accent:${esc(color)};--c:${esc(color)};">
+  return `<article class="arc tile tile-hero" data-id="${esc(m.id)}" data-color="${esc(color)}" data-title="${esc(m.title)}" tabindex="0" role="button" aria-label="继续学习 ${esc(m.title)}${examLabel(exam)}" style="--arc-accent:${esc(color)};--c:${esc(color)};">
     <div class="hero-copy">
       <div class="hero-top">
         <span class="hero-kicker">继续学习</span>
         <span class="tile-index">v${esc(m.version || '')}</span>
       </div>
       <h2 class="hero-title">${esc(m.title)}</h2>
+      ${exam ? examDate(exam) : ''}
       <p class="hero-sub">${esc(m.subtitle || sourceLabel(m))}</p>
       <div class="hero-status">${statusLine}</div>
       <div class="hero-actions">
@@ -67,11 +79,11 @@ function heroTile(m, index, progress) {
   </article>`;
 }
 
-function card(m, index = 0, orderNo = 1) {
+function card(m, index = 0, orderNo = 1, exam) {
   const color = subjectColor(m, index);
   const qTotal = (m.quiz && m.quiz.total) || 0;
   const idxStr = String(orderNo).padStart(2, '0');
-  return `<article class="arc tile" data-id="${esc(m.id)}" data-color="${esc(color)}" data-title="${esc(m.title)}" tabindex="0" role="button" aria-label="打开 ${esc(m.title)}" style="--arc-accent:${esc(color)};--c:${esc(color)};">
+  return `<article class="arc tile" data-id="${esc(m.id)}" data-color="${esc(color)}" data-title="${esc(m.title)}" tabindex="0" role="button" aria-label="打开 ${esc(m.title)}${examLabel(exam)}" style="--arc-accent:${esc(color)};--c:${esc(color)};">
     <div class="tile-head">
       <span class="tile-index">${idxStr} · v${esc(m.version || '')}</span>
       <div class="tile-acts">
@@ -82,12 +94,26 @@ function card(m, index = 0, orderNo = 1) {
     <div class="tile-art">${subjectArtSvg(m.id, m.title)}</div>
     <div class="tile-meta">
       <div class="tile-title">${esc(m.title)}</div>
+      ${exam ? examDate(exam) : ''}
       <div class="tile-sub-row">
         <span class="tile-sub">${esc(briefMeta(m))}</span>
         <span class="tile-go" aria-hidden="true">→</span>
       </div>
     </div>
     <div class="tile-bar"><span style="width:0%"></span></div>
+  </article>`;
+}
+
+function pendingExamTile(exam) {
+  const color = subjectArtColor(exam.subject);
+  return `<article class="arc tile tile-exam" style="--c:${esc(color)}">
+    <div class="tile-head">${examBadge}</div>
+    <div class="tile-art">${subjectArtSvg(exam.subject)}</div>
+    <div class="tile-meta">
+      <div class="tile-title">${esc(exam.title)}</div>
+      ${examDate(exam)}
+      <span class="tile-sub">待导入存档</span>
+    </div>
   </article>`;
 }
 
@@ -151,11 +177,29 @@ export async function render() {
     try { progress = (await api.getProgress(recent.id)).progress; } catch (_) {}
   }
   const totalQ = archives.reduce((n, a) => n + ((a.quiz && a.quiz.total) || 0), 0);
-  const ordered = recent ? [recent, ...archives.filter((a) => a.id !== recent.id)] : [];
-  const bentoHtml = ordered.length
+  const today = new Date().toLocaleDateString('sv-SE');
+  const configured = state.config?.ui?.exams;
+  const exams = (Array.isArray(configured) ? configured : [])
+    .filter((e) => e?.subject && e.title && typeof e.date === 'string'
+      && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && e.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const examByArchive = new Map();
+  let orderNo = recent ? 2 : 1;
+  const examTiles = exams.map((exam) => {
+    const archive = archives.find((a) => a.id === exam.subject)
+      || archives.find((a) => resolveSubjectKey(a.id, a.title) === exam.subject);
+    if (!archive) return pendingExamTile(exam);
+    examByArchive.set(archive.id, exam);
+    return archive === recent ? '' : card(archive, archives.indexOf(archive), orderNo++, exam);
+  });
+  const otherTiles = archives
+    .filter((a) => a !== recent && !examByArchive.has(a.id))
+    .map((a) => card(a, archives.indexOf(a), orderNo++));
+  const bentoHtml = recent || exams.length
     ? `<div class="bento-board">
-        ${heroTile(ordered[0], archives.indexOf(ordered[0]), progress)}
-        ${ordered.slice(1).map((m, idx) => card(m, archives.indexOf(m), idx + 2)).join('')}
+        ${recent ? heroTile(recent, archives.indexOf(recent), progress, examByArchive.get(recent.id)) : ''}
+        ${examTiles.join('')}
+        ${otherTiles.join('')}
         <button class="tile-add" type="button" id="tile-add-btn">
           <span class="tile-add-ic"><svg class="ico" viewBox="0 0 16 16"><use href="#i-plus"/></svg></span>
           <b>导入新课程</b>
@@ -169,7 +213,7 @@ export async function render() {
     <header class="lib-header">
       <div class="lib-title-group">
         <h1>我的存档</h1>
-        <p>${archives.length} 门课程 · ${totalQ} 道题</p>
+        <p>${archives.length} 门课程 · ${totalQ} 道题${exams.length ? ` · ${exams.length} 场待考` : ''}</p>
       </div>
       <div class="lib-head-right">
         <div class="lib-seg" role="tablist" aria-label="存档来源">
@@ -386,7 +430,7 @@ function bindArcToggles(root) {
 
 function bindCards(root) {
   bindArcToggles(root);
-  root.querySelectorAll('.arc.tile').forEach((tile) => {
+  root.querySelectorAll('.arc.tile[data-id]').forEach((tile) => {
     const launch = () => {
       const id = tile.dataset.id;
       if (!id) return;

@@ -274,7 +274,9 @@
         const body = qa.querySelector('.body');
         if (body) body.classList.toggle('hide', !open);
       });
-      doc.querySelectorAll('details.reveal').forEach((d) => { d.open = act === 'expand-all'; });
+      doc.querySelectorAll('details.reveal').forEach((d) => {
+        if (!btn.dataset.scope || d.closest(scope)) d.open = act === 'expand-all';
+      });
     } else if (act === 'flip-mode') {
       ev.preventDefault();
       const grid = doc.querySelector('#naming-cards, #flashGrid, .cards');
@@ -499,8 +501,20 @@
   }
 
   let lastSection = '';
+  let progressFrame = 0;
+  function scheduleReadingProgress() {
+    if (progressFrame) return;
+    progressFrame = window.requestAnimationFrame(() => {
+      progressFrame = 0;
+      const max = api.scrollMax();
+      const pct = max > 0 ? Math.max(0, Math.min(1, window.scrollY / max)) : 0;
+      hostCall('onScrollProgress', pct);
+    });
+  }
+
   let scrollTimer = 0;
   function onScroll() {
+    scheduleReadingProgress();
     clearTimeout(scrollTimer);
     scrollTimer = setTimeout(() => {
       const cur = currentSection();
@@ -508,9 +522,7 @@
         lastSection = cur;
         hostCall('onSectionChange', cur);
       }
-      const h = doc.documentElement.scrollHeight - window.innerHeight;
-      const pct = h > 0 ? Math.min(1, window.scrollY / h) : 0;
-      hostCall('onScroll', { pct, y: window.scrollY, section: cur });
+      hostCall('onScroll', { y: window.scrollY, section: cur });
     }, 90);
   }
 
@@ -651,13 +663,18 @@
         while ((n = walker.nextNode())) {
           const i = n.nodeValue.indexOf(q);
           if (i < 0) continue;
-          const card = n.parentElement.closest('details.review-card, .review-card details');
-          if (card && !n.parentElement.closest('summary')) card.open = true;
+          const card = n.parentElement.closest('details');
+          const reveal = card && !n.parentElement.closest('summary');
+          if (reveal) {
+            card.classList.add('fy-details-instant');
+            card.open = true;
+          }
           const r = doc.createRange();
           r.setStart(n, i);
           r.setEnd(n, i + q.length);
           activateCourseView(n.parentElement);
           const rect = r.getBoundingClientRect();
+          if (reveal) card.classList.remove('fy-details-instant');
           window.scrollTo({ top: Math.max(0, rect.top + window.scrollY - window.innerHeight * 0.3) });
           return true;
         }
@@ -771,7 +788,11 @@
 
     doc.addEventListener('selectionchange', onSelChange);
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', () => { state.proj = null; });
+    window.addEventListener('resize', () => {
+      invalidate();
+      scheduleReadingProgress();
+    });
+    if (typeof ResizeObserver === 'function') new ResizeObserver(scheduleReadingProgress).observe(doc.body);
     // 翻转/展开会改变可见文字，投影缓存失效
     doc.addEventListener('click', () => setTimeout(invalidate, 30));
     doc.addEventListener('toggle', () => setTimeout(invalidate, 30), true);
@@ -790,7 +811,10 @@
   // host 由外层页面注入：必须落到 state.host 上，hostCall 才找得到
   Object.defineProperty(window.__fuyan, 'host', {
     get() { return state.host; },
-    set(v) { state.host = v; },
+    set(v) {
+      state.host = v;
+      scheduleReadingProgress();
+    },
     configurable: true,
   });
 

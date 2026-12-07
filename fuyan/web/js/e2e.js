@@ -801,7 +801,7 @@ async function scenarioBookmark() {
   const fy = w.__fuyan;
   const count = () => document.querySelectorAll('#rail-marks .rail-mark').length;
   const initial = count();
-  ok('书签: 左侧进度栏存在', !!document.querySelector('#reader-rail'));
+  ok('书签: 标记位于顶部进度条', !!document.querySelector('.reader-progress #rail-marks'));
 
   fy.api.scrollToY(1400);
   await sleep(350);

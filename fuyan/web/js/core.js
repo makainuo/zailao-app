@@ -278,11 +278,68 @@ export function bindSystemTheme() {
   else if (mq.addListener) mq.addListener(onChange);
 }
 
-export function toggleTheme() {
+let activeThemeTransition = null;
+
+export function toggleTheme(ev) {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  applyTheme(next);
-  try { localStorage.setItem('fuyan.theme', next); } catch (_) {}
-  if (state.config) {
-    import('./api.js').then(({ api }) => api.saveConfig({ ui: { theme: next } }).catch(() => {}));
+  const commit = () => {
+    applyTheme(next);
+    try { localStorage.setItem('fuyan.theme', next); } catch (_) {}
+    if (state.config) {
+      import('./api.js').then(({ api }) => api.saveConfig({ ui: { theme: next } }).catch(() => {}));
+    }
+  };
+
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!document.startViewTransition || reduceMotion) {
+    commit();
+    return;
   }
+
+  const btn = $('#btn-theme');
+  let x = window.innerWidth - 48;
+  let y = 24;
+  if (btn) {
+    const r = btn.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      x = r.left + r.width / 2;
+      y = r.top + r.height / 2;
+    }
+  } else if (ev && typeof ev.clientX === 'number' && (ev.clientX || ev.clientY)) {
+    x = ev.clientX;
+    y = ev.clientY;
+  }
+  const endRadius = Math.hypot(
+    Math.max(x, window.innerWidth - x),
+    Math.max(y, window.innerHeight - y)
+  );
+
+  if (activeThemeTransition) {
+    try { activeThemeTransition.skipTransition(); } catch (_) {}
+    activeThemeTransition = null;
+  }
+
+  const transition = document.startViewTransition(() => {
+    commit();
+  });
+  activeThemeTransition = transition;
+  transition.finished.finally(() => {
+    if (activeThemeTransition === transition) activeThemeTransition = null;
+  });
+
+  transition.ready.then(() => {
+    document.documentElement.animate(
+      {
+        clipPath: [
+          `circle(0px at ${x}px ${y}px)`,
+          `circle(${endRadius}px at ${x}px ${y}px)`,
+        ],
+      },
+      {
+        duration: 520,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        pseudoElement: '::view-transition-new(root)',
+      }
+    );
+  }).catch(() => {});
 }
