@@ -1,6 +1,6 @@
 {
  "schema": "fuyan/catalog@1",
- "updatedAt": "2026-12-06",
+ "updatedAt": "2026-12-07",
  "archives": [
   {
    "id": "infectious",
@@ -27,13 +27,13 @@
   {
    "id": "cardiovascular",
    "title": "心血管系统",
-   "subtitle": "逐课复习",
-   "version": "1.2.1",
-   "accent": "#9d3c53",
-   "notes": "心血管系统疾病总论＋心力衰竭 · 16 名解 · 8 简答 · 1 套病例 · 217 道选择题",
-   "size": 88741,
-   "updatedAt": "2026-11-18",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/cardiovascular-1.2.1.zip"
+   "subtitle": "期末精简复习 · 重点大题 · 14 课讲义与真题库",
+   "version": "2.1.1",
+   "accent": "#B83B3B",
+   "notes": "18 英文名解 · 4 简答（含长征教班考情）· 2 病例 · 14 课逐课讲义 · 236 题",
+   "size": 131883,
+   "updatedAt": "2026-12-07",
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/cardiovascular-2.1.1.zip"
   },
   {
    "id": "urogenital",
