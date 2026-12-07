@@ -87,8 +87,7 @@ export async function render(params, query) {
   const main = $('#main');
   main.className = 'main';
   main.innerHTML = `<div class="reader">
-    <div class="reader-progress"><i id="read-bar"></i></div>
-    <div class="reader-rail" id="reader-rail" aria-hidden="true"><i id="rail-fill"></i><div class="rail-marks" id="rail-marks"></div></div>
+    <div class="reader-progress"><i id="read-bar" aria-hidden="true"></i><div class="rail-marks" id="rail-marks"></div></div>
     <iframe id="reader-frame" title="${esc(manifest.title)}" src="/archive/${encodeURIComponent(id)}/content.html" style="opacity:1;visibility:visible"></iframe>
     <div id="reader-veil" style="position:absolute;inset:0;background:var(--bg);z-index:2"></div>
     <div class="reader-loading" id="reader-loading">正在载入内容…</div>
@@ -102,6 +101,7 @@ export async function render(params, query) {
   bindDrawer();
   $('#reader-ai').onclick = () => openChat();
   $('#reader-bookmark').onclick = () => addBookmark();
+  const readBar = $('#read-bar');
 
   let setupDone = false;
   const setup = () => {
@@ -110,7 +110,6 @@ export async function render(params, query) {
     const w = iframe.contentWindow;
     const fy = w && w.__fuyan;
     if (!fy || !fy.api) return;
-    $('#reader-loading') && $('#reader-loading').remove();
     const total = (manifest.quiz && manifest.quiz.total) || 0;
     const counts = {};
     for (const n of manifest.nav || []) if (n.count && n.anchor) counts[n.anchor] = n.count;
@@ -121,7 +120,8 @@ export async function render(params, query) {
       manifest,
       fy,
       goto(sectionId) {
-        fy.api.goto(sectionId);
+        if (!fy.api.goto(sectionId)) return;
+        selectSideHeading();
         App.markSideActive(sectionId);
         state.reader.sectionTitle = titleOfSection(manifest, sectionId);
       },
@@ -148,7 +148,6 @@ export async function render(params, query) {
     if (fy.api.setTheme) fy.api.setTheme(document.documentElement.dataset.theme || 'light');
     applyHomeProgress();
     renderBookmarks();
-    syncRailFill();
 
     // 恢复阅读位置期间，暂时不把「程序化滚动」当成用户位置保存（否则会把 clamped 值写回去）
     let restoring = true;
@@ -162,19 +161,19 @@ export async function render(params, query) {
       onSelectionClear() { scheduleHideBubble(); },
       onSectionChange(sid) {
         lastSection = sid;
+        const heading = $('#side .side-sub-item.on');
+        if (heading && heading.closest('.side-item').dataset.for !== sid) selectSideHeading();
         App.markSideActive(sid);
-        expandSideFor(sid);
         if (state.reader) state.reader.sectionTitle = titleOfSection(manifest, sid);
         if (savingLocked()) return;
         state.progress.read = { ...(state.progress.read || {}), anchor: sid };
         rememberPosition();
         saveProgressSoon();
       },
-      onScroll({ pct, y }) {
-        const bar = $('#read-bar');
-        if (bar) bar.style.width = (pct * 100).toFixed(1) + '%';
-        const rail = $('#rail-fill');
-        if (rail) rail.style.height = (pct * 100).toFixed(1) + '%';
+      onScrollProgress(pct) {
+        readBar.style.transform = `scaleX(${pct})`;
+      },
+      onScroll({ y }) {
         syncBubble();
         if (savingLocked()) return;
         state.progress.read = { ...(state.progress.read || {}), scrollY: y, anchor: lastSection };
@@ -232,6 +231,7 @@ export async function render(params, query) {
       shown = true;
       const veil = $('#reader-veil');
       if (veil) veil.remove();
+      $('#reader-loading')?.remove();
       iframe.style.visibility = 'visible';
       iframe.style.opacity = '1';
       window.dispatchEvent(new CustomEvent('fuyan:reader-shown'));
@@ -265,8 +265,8 @@ export async function render(params, query) {
       }
       if (wantEl) fy.api.gotoElement(wantEl);
       else if (wantQ) fy.api.scrollToText(wantQ, wantSection || '');
-      if (wantSection) expandSideFor(wantSection);
-      syncRailFill();
+      const initialSection = wantSection || fy.api.currentSection();
+      if (initialSection) App.markSideActive(initialSection, { expand: true });
       // WKWebView 在 iframe 被遮住/离屏时滚动后偶尔不重绘，显示出来是一片空白。
       // 显示后再把当前位置滚一次，并触发一次合成层刷新。
       if (!wantEl && !wantQ && !wantSection && !wantNote) {
@@ -299,7 +299,6 @@ export async function render(params, query) {
       }
       if (cur) {
         App.markSideActive(cur);
-        expandSideFor(cur);
         if (state.reader) state.reader.sectionTitle = titleOfSection(manifest, cur);
       }
       // 诊断：失败时能用 server.log 还原「目标/实际/等待多久」
@@ -388,6 +387,18 @@ export async function render(params, query) {
 }
 
 /* ---------------------------------------------------------------- 侧栏目录 */
+function selectSideHeading(button) {
+  const previous = $('#side .side-sub-item.on');
+  if (previous) {
+    previous.classList.remove('on');
+    previous.removeAttribute('aria-current');
+  }
+  if (button) {
+    button.classList.add('on');
+    button.setAttribute('aria-current', 'location');
+  }
+}
+
 function buildSideToc(items) {
   const bySection = new Map();
   for (const it of items || []) {
@@ -407,38 +418,32 @@ function buildSideToc(items) {
       heads.map((h) => `<button class="side-sub-item l${Number(h.level) || 2}" data-el="${esc(h.id)}" title="${esc(h.title)}">${esc(h.title)}</button>`).join('') +
       `</div>`;
     sub.hidden = false;
+    sub.id = 'side-toc-' + sid;
     a.dataset.toc = '1';
     a.classList.add('has-sub');
-    a.setAttribute('aria-expanded', wrap.classList.contains('open') ? 'true' : 'false');
+    a.setAttribute('aria-controls', sub.id);
+    App.setSideDisclosure(a, sub, false);
     a.addEventListener('click', (e) => {
       e.preventDefault();
-      const open = wrap.classList.toggle('open');
-      a.setAttribute('aria-expanded', open ? 'true' : 'false');
+      App.setSideDisclosure(a, sub, sub.inert);
     });
     sub.querySelectorAll('.side-sub-item').forEach((b) => {
       b.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
+        const reader = state.reader;
+        if (!reader) return;
         const el = b.dataset.el;
         if (!el) {
-          if (state.reader) state.reader.goto(sid);
-        } else if (state.reader && state.reader.fy) {
-          state.reader.fy.api.gotoElement(el);
+          reader.goto(sid);
+        } else {
+          if (!reader.fy.api.gotoElement(el)) return;
+          App.markSideActive(sid);
         }
-        sub.querySelectorAll('.side-sub-item').forEach((x) => x.classList.toggle('on', x === b));
+        selectSideHeading(b);
       };
     });
   });
-}
-
-function expandSideFor(sid) {
-  if (!sid) return;
-  const wrap = document.querySelector(`#side .side-item[data-for="${String(sid).replace(/["\\]/g, '\\$&')}"]`);
-  if (wrap && wrap.querySelector('.side-sub')) {
-    wrap.classList.add('open');
-    const a = wrap.querySelector('a[data-section]');
-    if (a) a.setAttribute('aria-expanded', 'true');
-  }
 }
 
 function titleOfSection(manifest, sid) {
@@ -457,17 +462,6 @@ function saveBookmarks(list) {
   flushProgress();
 }
 
-function syncRailFill() {
-  const rail = $('#rail-fill');
-  if (!rail) return;
-  const fy = state.reader && state.reader.fy;
-  if (!fy || !fy.api || !fy.api.scrollMax) return;
-  const max = fy.api.scrollMax();
-  const y = fy.api.scrollTop ? fy.api.scrollTop() : 0;
-  const pct = max > 0 ? Math.min(1, y / max) : 0;
-  rail.style.height = (pct * 100).toFixed(1) + '%';
-}
-
 function renderBookmarks() {
   const wrap = $('#rail-marks');
   if (!wrap) return;
@@ -477,7 +471,7 @@ function renderBookmarks() {
     const el = document.createElement('button');
     el.type = 'button';
     el.className = 'rail-mark';
-    el.style.top = (pct * 100).toFixed(2) + '%';
+    el.style.left = (pct * 100).toFixed(2) + '%';
     el.title = `${bm.section || '阅读位置'} · ${Math.round(pct * 100)}%\n左键跳转 · 右键删除`;
     el.onclick = (ev) => {
       ev.preventDefault();

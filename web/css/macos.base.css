@@ -551,7 +551,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.9}
 .reader{flex:1;position:relative;min-height:0;display:flex;background:var(--panel)}
 .reader iframe{flex:1;width:100%;height:100%;border:0;background:var(--panel);display:block}
 .reader.loading{background:var(--panel)}
-.reader-loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:12px;pointer-events:none}
+.reader-loading{position:absolute;inset:0;z-index:3;display:grid;place-items:center;color:var(--muted);font-size:12px;pointer-events:none}
 .reader-actions{position:absolute;top:10px;right:14px;z-index:6;display:flex;gap:6px;align-items:center}
 .reader-actions .btn{
   height:28px;padding:0 11px;border-radius:7px;font-size:12px;
@@ -563,12 +563,10 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.9}
 }
 .reader-actions .btn:hover{opacity:1;background:var(--panel)}
 .reader-actions .btn.primary{background:var(--accent);color:#fff;border-color:transparent}
-.reader-progress{position:absolute;left:0;right:0;top:0;height:2px;z-index:3;background:transparent}
-.reader-progress i{display:block;height:100%;width:0;background:var(--accent);transition:width .15s}
-.reader-rail{position:absolute;left:0;top:0;bottom:0;width:12px;z-index:5;pointer-events:none}
-.reader-rail>i{position:absolute;left:0;top:0;width:2px;height:0;background:var(--accent);opacity:.35;border-radius:0 2px 2px 0;transition:height .12s}
-.rail-marks{position:absolute;inset:0}
-.rail-mark{position:absolute;left:0;width:12px;height:12px;margin-top:-6px;padding:0;border:0;background:transparent;cursor:pointer;pointer-events:auto}
+.reader-progress{position:absolute;left:0;right:0;top:0;height:2px;z-index:5;pointer-events:none}
+.reader-progress i{display:block;height:100%;background:var(--accent);transform:scaleX(0);transform-origin:left}
+.rail-marks{position:absolute;inset:0 6px}
+.rail-mark{position:absolute;top:0;width:12px;height:12px;margin-left:-6px;padding:0;border:0;background:transparent;cursor:pointer;pointer-events:auto}
 .rail-mark::before{
   content:"";position:absolute;left:3px;top:3px;width:5px;height:5px;border-radius:50%;
   background:color-mix(in srgb,var(--accent) 55%,transparent);
@@ -1786,6 +1784,7 @@ html,body{background:var(--canvas);color:var(--ink)}
 .lib-grid.online-grid{
   grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
   gap:10px;
+  align-items:start;
 }
 
 .arc.tile{
@@ -1807,7 +1806,7 @@ html,body{background:var(--canvas);color:var(--ink)}
 .arc.tile::before{
   display:block!important;
   content:"";position:absolute;inset:0;pointer-events:none;
-  background:radial-gradient(240px 180px at 86% 18%,color-mix(in srgb,var(--c,var(--accent)) 7%,transparent),transparent 72%);
+  background:radial-gradient(240px 180px at 86% 18%,color-mix(in srgb,var(--c,var(--accent)) 13%,transparent),transparent 72%);
   opacity:.85;transition:opacity .26s ease;
 }
 .arc.tile:hover{
@@ -1818,7 +1817,7 @@ html,body{background:var(--canvas);color:var(--ink)}
 .arc.tile:hover::before{opacity:1}
 .arc.tile:active{transform:translateY(-2px) scale(.99)}
 [data-theme="dark"] .arc.tile::before{
-  background:radial-gradient(250px 190px at 86% 18%,color-mix(in srgb,var(--c,var(--accent)) 15%,transparent),transparent 72%);
+  background:radial-gradient(250px 190px at 86% 18%,color-mix(in srgb,var(--c,var(--accent)) 22%,transparent),transparent 72%);
 }
 [data-theme="dark"] .arc.tile:hover{
   box-shadow:0 18px 40px -16px rgba(0,0,0,.78),0 0 0 1px color-mix(in srgb,var(--c,var(--accent)) 44%,transparent),inset 0 1px 0 rgba(255,255,255,.08);
@@ -1863,23 +1862,31 @@ html,body{background:var(--canvas);color:var(--ink)}
 
 /* 非对称置入高清扁平器官写生矢量图（无内框、无模糊、不挡文字） */
 .tile-art{
-  position:absolute;right:14px;top:24px;z-index:1;
-  width:120px;height:120px;
+  position:absolute;right:16px;top:10px;z-index:1;
+  width:min(148px,72%);aspect-ratio:1;
   pointer-events:none;
   color:var(--c,var(--accent));
   transition:transform .34s var(--ease-out);
 }
 .tile-art.hero-art{
   position:relative;right:auto;top:auto;
-  align-self:center;margin-left:auto;flex:0 0 176px;
-  width:176px;height:176px;
+  align-self:center;margin-left:auto;flex:0 0 auto;
+  width:min(206px,46%);
+}
+@media (max-width:560px){
+  .tile-art{
+    position:relative;right:auto;top:auto;align-self:flex-end;
+    width:min(148px,100%);margin-top:4px;
+  }
+  .hero-copy{max-width:none}
+  .tile-art.hero-art{width:min(184px,100%);margin-left:0}
 }
 [data-theme="dark"] .tile-art{color:color-mix(in srgb,var(--c,var(--accent)) 68%,#ffffff)}
 .arc.tile:hover .tile-art{transform:scale(1.055)}
 
 .tile-svg{display:block;width:100%;height:100%;overflow:visible}
-.tile-svg .svg-plane{fill:currentColor;stroke:none;opacity:.10;transform-origin:center;transition:opacity .28s ease,transform .36s var(--ease-out)}
-.tile-svg .svg-plane-2{fill:currentColor;stroke:none;opacity:.20;transform-origin:center;transition:opacity .28s ease,transform .36s var(--ease-out)}
+.tile-svg .svg-plane{fill:currentColor;stroke:none;opacity:.10;transition:opacity .28s ease}
+.tile-svg .svg-plane-2{fill:currentColor;stroke:none;opacity:.20;transition:opacity .28s ease}
 .tile-svg .svg-main{stroke:currentColor;stroke-width:1.95;stroke-dasharray:100;stroke-dashoffset:0;opacity:.86;transition:opacity .22s ease}
 .tile-svg .svg-detail{stroke:currentColor;stroke-width:1.22;stroke-dasharray:100;stroke-dashoffset:0;opacity:.54;transition:opacity .22s ease}
 .tile-svg .svg-guide{stroke:currentColor;stroke-width:1.1;stroke-dasharray:2.4 3;opacity:.34;transition:opacity .26s ease}
@@ -1900,12 +1907,12 @@ html,body{background:var(--canvas);color:var(--ink)}
   100%{stroke-dashoffset:0;opacity:.82}
 }
 @keyframes tilePlaneBloom{
-  0%{opacity:.04;transform:scale(.96)}
-  100%{opacity:.16;transform:scale(1)}
+  0%{opacity:.04}
+  100%{opacity:.16}
 }
 @keyframes tilePlane2Bloom{
-  0%{opacity:.08;transform:scale(.96)}
-  100%{opacity:.28;transform:scale(1)}
+  0%{opacity:.08}
+  100%{opacity:.28}
 }
 @keyframes tileGuideFade{
   0%{opacity:0}
@@ -1928,6 +1935,17 @@ html,body{background:var(--canvas);color:var(--ink)}
   font-family:var(--mono);font-size:10.5px;color:var(--muted);
   opacity:.82;font-variant-numeric:tabular-nums;letter-spacing:.02em;
 }
+.tile-exam-badge{
+  display:inline-flex;align-items:center;min-height:22px;padding:2px 8px;
+  border-radius:6px;background:color-mix(in srgb,var(--c,var(--accent)) 14%,var(--panel));
+  color:var(--ink-2);font-size:11px;font-weight:600;
+}
+.tile-exam-date{
+  margin:4px 0;color:var(--ink-2);font-size:12px;font-variant-numeric:tabular-nums;
+}
+.arc.tile.tile-exam{cursor:default}
+.arc.tile.tile-exam:active{transform:translateY(-4px)}
+.tile-exam .tile-sub{display:block}
 .tile-acts{
   display:flex;gap:4px;
   opacity:0;transform:translateY(-2px);
@@ -2012,30 +2030,30 @@ html,body{background:var(--canvas);color:var(--ink)}
 /* 3) Hero FLIP 卡片放大展开整页转场 */
 .hero-morph{
   position:fixed;z-index:160;overflow:hidden;pointer-events:none;
-  background:var(--panel);
-  border:1px solid var(--line-strong);
-  box-shadow:0 24px 60px -18px rgba(15,23,42,.24);
-  display:flex;flex-direction:column;justify-content:flex-end;
-  transition:
-    left .36s var(--ease-out),
-    top .36s var(--ease-out),
-    width .36s var(--ease-out),
-    height .36s var(--ease-out),
-    border-radius .36s var(--ease-out),
-    opacity .2s ease;
+  background:var(--panel);border-radius:16px;
+  transform-origin:0 0;
 }
-.hero-morph.expanding{border-color:transparent;box-shadow:none}
-.hero-morph.done{opacity:0}
+.hero-morph-details{
+  position:absolute;inset:0;
+  display:flex;flex-direction:column;justify-content:flex-end;
+  animation:hero-morph-details .16s ease-out both;
+}
+@keyframes hero-morph-details{to{opacity:0}}
 .hero-morph-art{
   position:absolute;right:6%;top:10%;
   width:min(240px,38%);height:min(240px,48%);
   color:var(--c,var(--accent));opacity:.26;
-  transition:transform .36s var(--ease-out),opacity .3s ease;
 }
-.hero-morph.expanding .hero-morph-art{transform:scale(1.12);opacity:.14}
 .hero-morph-title{
   position:relative;z-index:2;padding:24px 28px;
   font-family:var(--serif);font-size:22px;font-weight:600;color:var(--ink);
-  transition:opacity .22s ease,transform .28s ease;
 }
-.hero-morph.expanding .hero-morph-title{opacity:.12;transform:translateY(-4px)}
+
+/* 主题切换：从切换按钮向外扩散的圆形 View Transition 波纹 */
+::view-transition-old(root),
+::view-transition-new(root){
+  animation:none;
+  mix-blend-mode:normal;
+}
+::view-transition-old(root){z-index:1}
+::view-transition-new(root){z-index:9999}

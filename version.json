@@ -1,8 +1,8 @@
 {
-  "version": "0.3.1",
-  "update": 14,
-  "notes": "默认配置：新安装自动带作者在线存档清单与更新源；API Key 仍留空。",
-  "url": "https://github.com/makainuo/zailao-app/releases/download/v0.3.1/zailao-v0.3.1.zip",
+  "version": "0.4.0",
+  "update": 15,
+  "notes": "全新 Swiss Bento 首页与 12 学科解剖线稿图标、Windows 原生 WebView2 桌面外壳（顶栏随主题同步）、按钮中心圆形扩散切换浅/深色动效，并修复在线存档卡片联动拉伸。",
+  "url": "https://github.com/makainuo/zailao-app/releases/download/v0.4.0/zailao-v0.4.0.zip",
   "capabilities": [
     "lesson-navigation",
     "in-app-updates"
