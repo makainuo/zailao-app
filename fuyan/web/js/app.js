@@ -155,12 +155,40 @@ async function route() {
   updateHeader();
 }
 
+function syncSidebarToggle() {
+  const side = $('#side');
+  const btn = $('#btn-sidebar');
+  if (!btn) return;
+  const hasSide = !!(side && !side.hidden);
+  btn.hidden = !hasSide;
+  const open = hasSide && !document.body.classList.contains('side-collapsed');
+  btn.classList.toggle('active', open);
+  btn.setAttribute('aria-pressed', String(open));
+}
+
+function setSidebarCollapsed(collapsed) {
+  document.body.classList.toggle('side-collapsed', !!collapsed);
+  try { localStorage.setItem('fuyan.sideCollapsed', collapsed ? '1' : '0'); } catch (_) {}
+  syncSidebarToggle();
+}
+
+function toggleSidebar() {
+  const side = $('#side');
+  if (!side || side.hidden) return;
+  setSidebarCollapsed(!document.body.classList.contains('side-collapsed'));
+}
+
 function updateHeader() {
   const id = state.archiveId;
+  const view = parseRoute().view;
   $('#btn-notes').disabled = !id;
   $('#btn-quiz').disabled = !id || !state.questions.length;
   $('#btn-notes').style.opacity = id ? 1 : 0.45;
   $('#btn-quiz').style.opacity = id && state.questions.length ? 1 : 0.45;
+  $('#btn-notes').classList.toggle('active', view === 'notes');
+  $('#btn-quiz').classList.toggle('active', view === 'quiz');
+  $('#btn-settings').classList.toggle('active', view === 'settings');
+  syncSidebarToggle();
 }
 
 /* ---------------------------------------------------------------- 侧栏 */
@@ -252,6 +280,11 @@ export function markSideActive(sectionId) {
 /* ---------------------------------------------------------------- 启动 */
 async function boot() {
   initSidebarResize();
+  try {
+    if (localStorage.getItem('fuyan.sideCollapsed') === '1') {
+      document.body.classList.add('side-collapsed');
+    }
+  } catch (_) {}
   // 主题（auto 时跟随系统切换）
   let theme = 'light';
   try { theme = localStorage.getItem('fuyan.theme') || 'auto'; } catch (_) {}
@@ -281,6 +314,11 @@ async function boot() {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       openSearch();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
+      e.preventDefault();
+      toggleSidebar();
       return;
     }
     const el = e.target;
@@ -320,6 +358,7 @@ function bindHeader() {
   $('#btn-settings').onclick = () => go('#/settings');
   $('#btn-back').onclick = navBack;
   $('#btn-forward').onclick = navForward;
+  if ($('#btn-sidebar')) $('#btn-sidebar').onclick = toggleSidebar;
   $('#btn-update').onclick = () => openUpdateBox();
   $('#btn-notes').onclick = () => {
     if (!state.archiveId) return toast('先打开一个存档', 'bad');
@@ -486,11 +525,13 @@ window.__fuyanApp = App;
   const search = document.querySelector('#btn-search');
   const kbd = search && search.querySelector('kbd');
   const resizer = document.querySelector('#side-resizer');
+  const sb = document.querySelector('#btn-sidebar');
   if (back) back.title = '后退（Alt+←）';
   if (fwd) fwd.title = '前进（Alt+→）';
   if (search) search.title = '全局搜索（Ctrl+K）';
   if (kbd) kbd.textContent = 'Ctrl K';
   if (resizer) resizer.title = '拖动调整目录宽度（双击恢复默认；Alt+Shift+←/→ 也可调整）';
+  if (sb) sb.title = '收起/展开侧栏（Ctrl+\\）';
 })();
 
 boot().catch((e) => {
