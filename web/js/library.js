@@ -4,17 +4,6 @@ import { api } from './api.js';
 import { App } from './app.js';
 import { subjectArtSvg, subjectArtUrl } from './subject-art.js';
 
-function statLine(m) {
-  const parts = [];
-  const nav = m.nav || [];
-  for (const n of nav) {
-    if (n.count) parts.push(`<span><b>${n.count}</b>${esc(n.title)}</span>`);
-    if (parts.length >= 3) break;
-  }
-  if (m.quiz && m.quiz.total) parts.push(`<span><b>${m.quiz.total}</b>题库</span>`);
-  return parts.join('') || '<span class="muted">无统计</span>';
-}
-
 function sourceLabel(m) {
   const s = m.source || {};
   if (s.kind === 'quark') return '历史导入（旧网盘通道）';
@@ -40,28 +29,65 @@ function subjectColor(a, index = 0) {
   return colorHash(a.id || index);
 }
 
-function card(m, index = 0) {
+function briefMeta(m) {
+  const qTotal = (m.quiz && m.quiz.total) || 0;
+  const sub = String(m.subtitle || '').trim();
+  if (qTotal && sub) return `${qTotal} 题 · ${sub}`;
+  if (qTotal) return `${qTotal} 道题`;
+  if (sub) return sub;
+  return sourceLabel(m);
+}
+
+function heroTile(m, index, progress) {
   const color = subjectColor(m, index);
   const qTotal = (m.quiz && m.quiz.total) || 0;
-  return `<article class="arc tile" data-id="${esc(m.id)}" data-color="${esc(color)}" data-title="${esc(m.title)}" tabindex="0" role="button" aria-label="打开 ${esc(m.title)}" style="--arc-accent:${esc(color)};--c:${esc(color)};">
-    <div class="tile-stage">
-      <div class="tile-top">
-        <span class="tile-ver">v${esc(m.version || '')}</span>
-        <div class="tile-acts">
-          ${qTotal ? `<button class="tile-btn" type="button" data-quiz="${esc(m.id)}" title="开始刷题">刷题</button>` : ''}
-          <button class="tile-btn icon" type="button" data-more="${esc(m.id)}" title="更多操作"><svg class="ico" viewBox="0 0 16 16"><use href="#i-more"/></svg></button>
-        </div>
+  const doneQ = progress && progress.quiz && progress.quiz.records ? Object.keys(progress.quiz.records).length : 0;
+  const readAnchor = progress && progress.read ? progress.read.anchor : '';
+  const readNav = (m.nav || []).find((n) => n.sectionId === readAnchor);
+  const donePct = qTotal ? Math.min(100, Math.round(doneQ / qTotal * 100)) : 0;
+  const statusLine = `${readNav ? '上次读到《' + esc(readNav.title) + '》' : '准备开始阅读'}${qTotal ? ` · 已做 ${doneQ} / ${qTotal} 题` : ''}`;
+
+  return `<article class="arc tile tile-hero" data-id="${esc(m.id)}" data-color="${esc(color)}" data-title="${esc(m.title)}" tabindex="0" role="button" aria-label="继续学习 ${esc(m.title)}" style="--arc-accent:${esc(color)};--c:${esc(color)};">
+    <div class="hero-copy">
+      <div class="hero-top">
+        <span class="hero-kicker">继续学习</span>
+        <span class="tile-index">v${esc(m.version || '')}</span>
       </div>
-      <div class="tile-art">${subjectArtSvg(m.id)}</div>
+      <h2 class="hero-title">${esc(m.title)}</h2>
+      <p class="hero-sub">${esc(m.subtitle || sourceLabel(m))}</p>
+      <div class="hero-status">${statusLine}</div>
+      <div class="hero-actions">
+        <span class="btn primary sm">继续阅读 →</span>
+        ${qTotal ? `<button class="btn sm" type="button" data-quiz="${esc(m.id)}">刷题 · ${qTotal}</button>` : ''}
+        <button class="btn sm ghost" type="button" data-more="${esc(m.id)}" title="更多操作"><svg class="ico" viewBox="0 0 16 16"><use href="#i-more"/></svg></button>
+      </div>
     </div>
-    <div class="tile-dock">
+    <div class="tile-art hero-art">${subjectArtSvg(m.id)}</div>
+    <div class="tile-bar"><span style="width:${donePct}%"></span></div>
+  </article>`;
+}
+
+function card(m, index = 0, orderNo = 1) {
+  const color = subjectColor(m, index);
+  const qTotal = (m.quiz && m.quiz.total) || 0;
+  const idxStr = String(orderNo).padStart(2, '0');
+  return `<article class="arc tile" data-id="${esc(m.id)}" data-color="${esc(color)}" data-title="${esc(m.title)}" tabindex="0" role="button" aria-label="打开 ${esc(m.title)}" style="--arc-accent:${esc(color)};--c:${esc(color)};">
+    <div class="tile-head">
+      <span class="tile-index">${idxStr} · v${esc(m.version || '')}</span>
+      <div class="tile-acts">
+        ${qTotal ? `<button class="tile-btn" type="button" data-quiz="${esc(m.id)}" title="开始刷题">刷题</button>` : ''}
+        <button class="tile-btn icon" type="button" data-more="${esc(m.id)}" title="更多操作"><svg class="ico" viewBox="0 0 16 16"><use href="#i-more"/></svg></button>
+      </div>
+    </div>
+    <div class="tile-art">${subjectArtSvg(m.id)}</div>
+    <div class="tile-meta">
       <div class="tile-title">${esc(m.title)}</div>
-      <div class="tile-sub">${esc(m.subtitle || sourceLabel(m))}</div>
-      <div class="tile-foot">
-        <div class="tile-nums">${statLine(m)}</div>
+      <div class="tile-sub-row">
+        <span class="tile-sub">${esc(briefMeta(m))}</span>
         <span class="tile-go" aria-hidden="true">→</span>
       </div>
     </div>
+    <div class="tile-bar"><span style="width:0%"></span></div>
   </article>`;
 }
 
@@ -125,98 +151,115 @@ export async function render() {
     try { progress = (await api.getProgress(recent.id)).progress; } catch (_) {}
   }
   const totalQ = archives.reduce((n, a) => n + ((a.quiz && a.quiz.total) || 0), 0);
-  const doneQ = progress && progress.quiz && progress.quiz.records ? Object.keys(progress.quiz.records).length : 0;
-  const readAnchor = progress && progress.read ? progress.read.anchor : '';
-  const readNav = recent ? (recent.nav || []).find((n) => n.sectionId === readAnchor) : null;
-  const accent = subjectColor(recent, archives.indexOf(recent));
-  const recentStats = recent ? statLine(recent) : '';
-  const donePct = recent && recent.quiz && recent.quiz.total ? Math.min(100, Math.round(doneQ / recent.quiz.total * 100)) : 0;
-  const continueCard = recent ? `
-    <div class="continue-card" data-id="${esc(recent.id)}" data-color="${esc(accent)}" data-title="${esc(recent.title)}">
-      <div class="continue-cover" style="--c:${esc(accent)};${artVar(recent.id)}">
-        <span class="cc-art"></span>
+  const ordered = recent ? [recent, ...archives.filter((a) => a.id !== recent.id)] : [];
+  const bentoHtml = ordered.length
+    ? `<div class="bento-board">
+        ${heroTile(ordered[0], archives.indexOf(ordered[0]), progress)}
+        ${ordered.slice(1).map((m, idx) => card(m, archives.indexOf(m), idx + 2)).join('')}
+        <button class="tile-add" type="button" id="tile-add-btn">
+          <span class="tile-add-ic"><svg class="ico" viewBox="0 0 16 16"><use href="#i-plus"/></svg></span>
+          <b>导入新课程</b>
+          <span>存档包 · 链接 · 讲义识别</span>
+        </button>
+      </div>`
+    : `<div class="lib-empty"><div class="big">还没有存档</div>
+         <p>选择一份复习资料，或导入已有的课程存档包。</p></div>`;
+
+  main.innerHTML = `<div class="wrap lib-wrap">
+    <header class="lib-header">
+      <div class="lib-title-group">
+        <h1>我的存档</h1>
+        <p>${archives.length} 门课程 · ${totalQ} 道题</p>
       </div>
-      <div class="continue-body">
-        <div class="kicker">继续学习</div>
-        <h2>${esc(recent.title)}</h2>
-        <p class="cc-sub">${esc(recent.subtitle || '')}</p>
-        <div class="cc-stats">${recentStats || ''}</div>
-        ${recent.quiz && recent.quiz.total ? `<div class="cc-progress-row">
-          <div class="cc-progress"><span style="width:${donePct}%"></span></div>
-          <em>${donePct}%</em>
-        </div>` : ''}
-        <div class="cc-foot">
-          <span>${readNav ? '上次读到《' + esc(readNav.title) + '》' : '还没开始阅读'}${recent.quiz && recent.quiz.total ? ` · 已做 ${doneQ} / ${recent.quiz.total} 题` : ''}</span>
+      <div class="lib-head-right">
+        <div class="lib-seg" role="tablist" aria-label="存档来源">
+          <button class="seg-btn on" type="button" role="tab" aria-selected="true" data-tab="local">本地 <span>${archives.length}</span></button>
+          <button class="seg-btn" type="button" role="tab" aria-selected="false" data-tab="online">在线 <span id="online-tab-count">·</span></button>
+        </div>
+        <div class="lib-head-acts" id="convert-card">
+          <button class="btn sm" type="button" id="btn-convert">导入资料</button>
+          <button class="btn sm primary" type="button" id="btn-import-open"><svg class="ico" viewBox="0 0 16 16"><use href="#i-plus"/></svg>导入</button>
         </div>
       </div>
-      <a class="btn primary" href="#/read/${encodeURIComponent(recent.id)}" data-expand-read="${esc(recent.id)}">继续阅读</a>
-    </div>` : '';
-  main.innerHTML = `<div class="wrap">
-    <div class="lib-hero">
-      <h1>我的存档</h1>
-      <p>${archives.length} 门课程 · ${totalQ} 道题。继续上次的进度，或导入一份新资料。</p>
-    </div>
-    ${continueCard}
-    <div class="lib-bar">
-      <button class="btn soft" data-import="zip"><svg class="ico" viewBox="0 0 16 16"><use href="#i-plus"/></svg>导入存档包</button>
-      <button class="btn" data-import="url"><svg class="ico" viewBox="0 0 16 16"><use href="#i-link"/></svg>从链接导入</button>
-      <span class="spacer"></span>
-      <span class="muted small">共 ${archives.length} 个存档</span>
-    </div>
-    <div class="convert-card" id="convert-card">
-      <div class="convert-ic" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 20h16"/>
-        </svg>
-      </div>
-      <div class="convert-txt">
-        <b>导入资料</b>
-        <span>选择你的讲义或题库。识别出的题目会单独展示，原文也能继续阅读。</span>
-      </div>
-      <button class="btn soft" id="btn-convert">选择文件</button>
-    </div>
-    <section class="lib-section">
-      <div class="col-head"><h3>本地存档</h3><span>${archives.length} 门</span></div>
-      ${archives.length ? `<div class="lib-bento">${archives.map((m, i) => card(m, i)).join('')}</div>`
-        : `<div class="lib-empty"><div class="big">还没有存档</div>
-           <p>选择一份复习资料，或导入已有的课程存档包。</p></div>`}
-    </section>
-    <section class="lib-section">
+    </header>
+    <div id="tab-local">${bentoHtml}</div>
+    <div id="tab-online" hidden>
       <div class="col-head"><h3>GitHub 在线存档</h3><span>作者发布</span></div>
       <div id="online-catalog"></div>
-    </section>
+    </div>
   </div>`;
 
   renderLibrarySide(archives, recent ? recent.id : '');
-  main.querySelectorAll('[data-import]').forEach((b) => {
-    b.onclick = () => doImport(b.dataset.import, b);
-  });
-  const btnConvert = $('#btn-convert');
-  if (btnConvert) {
-    btnConvert.onclick = async () => {
-      const old = btnConvert.textContent;
-      btnConvert.disabled = true;
-      btnConvert.textContent = '正在识别资料…';
-      try {
-        const r = await api.convertPick();
-        if (r.canceled) return;
-        const count = r.questionCount
-          ? `识别出 ${r.questionCount} 道题${r.practiceCount < r.questionCount ? `，其中 ${r.practiceCount} 道可判分或对照答案` : ''}`
-          : '已导入为讲义';
-        toast(`「${r.title}」${count}`, 'ok', 4000);
-        await App.reloadArchives();
-        App.go('#/read/' + encodeURIComponent(r.id));
-      } catch (e) {
-        toast(e.message || '转化失败', 'bad', 6000);
-      } finally {
-        btnConvert.disabled = false;
-        btnConvert.textContent = old;
-      }
+
+  main.querySelectorAll('[data-tab]').forEach((btn) => {
+    btn.onclick = () => {
+      const tab = btn.dataset.tab;
+      main.querySelectorAll('[data-tab]').forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      $('#tab-local').hidden = tab !== 'local';
+      $('#tab-online').hidden = tab !== 'online';
     };
-  }
+  });
+
+  const btnConvert = $('#btn-convert');
+  if (btnConvert) btnConvert.onclick = () => runConvert(btnConvert);
+  const btnImportOpen = $('#btn-import-open');
+  if (btnImportOpen) btnImportOpen.onclick = () => openImportModal();
+  const tileAddBtn = $('#tile-add-btn');
+  if (tileAddBtn) tileAddBtn.onclick = () => openImportModal();
   bindCards(main);
 
   loadCatalog();
+}
+
+async function runConvert(btn) {
+  const old = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '识别中…'; }
+  try {
+    const r = await api.convertPick();
+    if (r.canceled) return;
+    const count = r.questionCount
+      ? `识别出 ${r.questionCount} 道题${r.practiceCount < r.questionCount ? `，其中 ${r.practiceCount} 道可判分或对照答案` : ''}`
+      : '已导入为讲义';
+    toast(`「${r.title}」${count}`, 'ok', 4000);
+    await App.reloadArchives();
+    App.go('#/read/' + encodeURIComponent(r.id));
+  } catch (e) {
+    toast(e.message || '转化失败', 'bad', 6000);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = old; }
+  }
+}
+
+function openImportModal() {
+  openModal(
+    `<h3>导入新课程或资料</h3>
+     <p class="sub">支持已打包的 <code>.zip</code> 课程存档，或直接识别你的讲义 / 题库文件。</p>
+     <div class="btns" style="display:flex;flex-direction:column;gap:8px">
+       <button class="btn" data-imp="zip"><svg class="ico" viewBox="0 0 16 16"><use href="#i-plus"/></svg>选择本地存档包（.zip）</button>
+       <button class="btn" data-imp="url"><svg class="ico" viewBox="0 0 16 16"><use href="#i-link"/></svg>从网络链接导入（.zip 直链）</button>
+       <button class="btn soft" data-imp="doc"><svg class="ico" viewBox="0 0 16 16"><use href="#i-book"/></svg>识别讲义或题库文档（Word / MD / PDF）</button>
+     </div>`,
+    {
+      onMount(box) {
+        box.querySelector('[data-imp=zip]').onclick = async (e) => {
+          closeModal();
+          await doImport('zip', e.currentTarget);
+        };
+        box.querySelector('[data-imp=url]').onclick = () => {
+          closeModal();
+          openUrlImport();
+        };
+        box.querySelector('[data-imp=doc]').onclick = async () => {
+          closeModal();
+          await runConvert($('#btn-convert'));
+        };
+      },
+    }
+  );
 }
 
 /** 在线存档库（GitHub 上的 archives.json） */
@@ -241,6 +284,8 @@ async function loadCatalog() {
       host.innerHTML = `<div class="col-empty">作者还没有发布在线存档。</div>`;
       return;
     }
+    const tabCount = $('#online-tab-count');
+    if (tabCount) tabCount.textContent = String(r.items.length);
     host.innerHTML = `<div class="lib-grid online-grid">${r.items.map((it, idx) => onlineCard(it, idx)).join('')}</div>`;
     bindArcToggles(host);
     host.querySelectorAll('[data-curl]').forEach((b) => {

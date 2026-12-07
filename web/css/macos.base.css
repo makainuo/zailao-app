@@ -1730,13 +1730,59 @@ html,body{background:var(--canvas);color:var(--ink)}
 }
 #side .lesson-children-inner{min-height:0;overflow:hidden}
 
-/* 2) 首页 Bento 方形存档卡片 */
-.lib-section + .lib-section{margin-top:28px}
-.lib-bento{
-  display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(216px,1fr));
-  gap:16px;
+/* 2) 首页 Swiss Bento 网格（单行头部 + 2×1 主攻 Hero + 1×1 非对称精装封面） */
+.lib-wrap{max-width:1120px;padding:28px 40px 64px}
+.lib-header{
+  display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  padding:2px 0 22px;
 }
+.lib-title-group h1{
+  font-family:var(--serif);font-size:29px;font-weight:600;
+  letter-spacing:-.02em;line-height:1.2;color:var(--ink);margin:0;
+}
+.lib-title-group p{
+  margin:5px 0 0;font-size:12.5px;color:var(--muted);
+  font-variant-numeric:tabular-nums;
+}
+.lib-head-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+.lib-seg{
+  display:inline-flex;align-items:center;padding:3px;gap:2px;
+  border-radius:9px;background:var(--fill);border:1px solid var(--line);
+}
+.seg-btn{
+  display:inline-flex;align-items:center;gap:5px;
+  height:24px;padding:0 10px;border:0;border-radius:6px;
+  background:transparent;color:var(--muted);
+  font-size:12px;font-weight:500;cursor:pointer;
+  transition:background .15s ease,color .15s ease,box-shadow .15s ease;
+}
+.seg-btn:hover{color:var(--ink)}
+.seg-btn.on{
+  background:var(--panel);color:var(--ink);font-weight:600;
+  box-shadow:0 1px 2px rgba(15,23,42,.08);
+}
+.seg-btn span{font-family:var(--mono);font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.lib-head-acts{display:flex;align-items:center;gap:6px}
+
+.bento-board{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-auto-rows:238px;
+  gap:14px;
+}
+@media (max-width:1160px){
+  .bento-board{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:840px){
+  .lib-wrap{padding:22px 22px 56px}
+  .bento-board{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:560px){
+  .bento-board{grid-template-columns:1fr;grid-auto-rows:auto}
+  .arc.tile.tile-hero{grid-column:span 1!important;flex-direction:column!important}
+}
+
 .lib-grid.online-grid{
   grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
   gap:10px;
@@ -1744,9 +1790,10 @@ html,body{background:var(--canvas);color:var(--ink)}
 
 .arc.tile{
   position:relative;
-  min-height:258px;
-  padding:10px 10px 12px;
-  border-radius:16px!important;
+  height:100%;
+  min-height:224px;
+  padding:16px 18px 18px;
+  border-radius:18px!important;
   border:1px solid var(--line);
   background:var(--panel);
   box-shadow:var(--card-shadow-soft);
@@ -1754,63 +1801,87 @@ html,body{background:var(--canvas);color:var(--ink)}
   cursor:pointer;
   display:flex;
   flex-direction:column;
-  justify-content:flex-start;
+  justify-content:space-between;
   transition:transform .26s var(--ease-out),border-color .22s ease,box-shadow .26s var(--ease-out);
 }
-.arc.tile::before{display:none!important}
+.arc.tile::before{
+  display:block!important;
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(240px 180px at 86% 18%,color-mix(in srgb,var(--c,var(--accent)) 7%,transparent),transparent 72%);
+  opacity:.85;transition:opacity .26s ease;
+}
 .arc.tile:hover{
   transform:translateY(-4px);
   border-color:color-mix(in srgb,var(--c,var(--accent)) 38%,var(--line-strong));
-  box-shadow:0 16px 36px -18px color-mix(in srgb,var(--c,var(--accent)) 34%,rgba(15,23,42,.22)),0 2px 6px rgba(15,23,42,.05);
+  box-shadow:0 18px 38px -18px color-mix(in srgb,var(--c,var(--accent)) 34%,rgba(15,23,42,.20)),0 2px 6px rgba(15,23,42,.05);
 }
+.arc.tile:hover::before{opacity:1}
 .arc.tile:active{transform:translateY(-2px) scale(.99)}
+[data-theme="dark"] .arc.tile::before{
+  background:radial-gradient(250px 190px at 86% 18%,color-mix(in srgb,var(--c,var(--accent)) 15%,transparent),transparent 72%);
+}
 [data-theme="dark"] .arc.tile:hover{
   box-shadow:0 18px 40px -16px rgba(0,0,0,.78),0 0 0 1px color-mix(in srgb,var(--c,var(--accent)) 44%,transparent),inset 0 1px 0 rgba(255,255,255,.08);
 }
 
-/* 上方独立画廊展台：工程微点阵 + 无遮挡居中器官矢量 */
-.tile-stage{
-  position:relative;
-  height:136px;
-  flex:0 0 136px;
-  border-radius:11px;
-  overflow:hidden;
-  display:grid;
-  place-items:center;
-  background-color:var(--panel-2);
-  background-image:
-    radial-gradient(circle at 50% 54%,color-mix(in srgb,var(--c,var(--accent)) 10%,transparent),transparent 70%),
-    radial-gradient(color-mix(in srgb,var(--c,var(--accent)) 16%,var(--line-strong)) 1px,transparent 1px);
-  background-size:100% 100%,16px 16px;
-  background-position:0 0,8px 8px;
-  box-shadow:inset 0 0 0 1px var(--line);
-  transition:background-color .22s ease,box-shadow .22s ease;
+/* 2×1 主攻课程 Hero 大卡 */
+.arc.tile.tile-hero{
+  grid-column:span 2;
+  flex-direction:row;
+  align-items:stretch;
+  padding:22px 26px 24px;
+  gap:18px;
 }
-.arc.tile:hover .tile-stage{
-  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c,var(--accent)) 28%,var(--line));
+.hero-copy{
+  position:relative;z-index:2;
+  flex:1;min-width:0;max-width:62%;
+  display:flex;flex-direction:column;
 }
-[data-theme="dark"] .tile-stage{
-  background-color:color-mix(in srgb,var(--panel-2) 88%,var(--canvas));
-  background-image:
-    radial-gradient(circle at 50% 54%,color-mix(in srgb,var(--c,var(--accent)) 18%,transparent),transparent 70%),
-    radial-gradient(color-mix(in srgb,var(--c,var(--accent)) 22%,rgba(255,255,255,.12)) 1px,transparent 1px);
+.hero-top{display:flex;align-items:center;gap:10px}
+.hero-kicker{
+  font-family:var(--mono);font-size:10.5px;font-weight:600;
+  letter-spacing:.09em;color:var(--c,var(--accent));
+}
+.hero-title{
+  font-family:var(--serif);font-size:25px;font-weight:650;
+  line-height:1.22;letter-spacing:-.02em;color:var(--ink);
+  margin:10px 0 5px;
+}
+.hero-sub{
+  margin:0;font-size:13px;color:var(--muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.hero-status{
+  margin-top:8px;font-size:12px;color:var(--ink-2);
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.hero-actions{
+  margin-top:auto;padding-top:14px;
+  display:flex;align-items:center;gap:8px;
 }
 
+/* 非对称置入高清扁平几何矢量图（无内框、无模糊、不挡文字） */
 .tile-art{
-  position:relative;z-index:1;
-  width:100px;height:100px;
+  position:absolute;right:18px;top:38px;z-index:1;
+  width:104px;height:104px;
   pointer-events:none;
   color:var(--c,var(--accent));
   transition:transform .34s var(--ease-out);
+}
+.tile-art.hero-art{
+  position:relative;right:auto;top:auto;
+  align-self:center;margin-left:auto;flex:0 0 164px;
+  width:164px;height:164px;
 }
 [data-theme="dark"] .tile-art{color:color-mix(in srgb,var(--c,var(--accent)) 68%,#ffffff)}
 .arc.tile:hover .tile-art{transform:scale(1.06)}
 
 .tile-svg{display:block;width:100%;height:100%;overflow:visible}
-.tile-svg .svg-plane{fill:currentColor;stroke:none;opacity:.12;transform-origin:center;transition:opacity .28s ease,transform .36s var(--ease-out)}
-.tile-svg .svg-main{stroke:currentColor;stroke-width:2.35;stroke-dasharray:100;stroke-dashoffset:0;opacity:.76;transition:opacity .22s ease}
-.tile-svg .svg-detail{stroke:currentColor;stroke-width:1.65;stroke-dasharray:100;stroke-dashoffset:0;opacity:.52;transition:opacity .22s ease}
-.tile-svg .svg-node{fill:currentColor;stroke:none;opacity:.58;transition:opacity .24s ease}
+.tile-svg .svg-plane{fill:currentColor;stroke:none;opacity:.10;transform-origin:center;transition:opacity .28s ease,transform .36s var(--ease-out)}
+.tile-svg .svg-main{stroke:currentColor;stroke-width:2.3;stroke-dasharray:100;stroke-dashoffset:0;opacity:.76;transition:opacity .22s ease}
+.tile-svg .svg-detail{stroke:currentColor;stroke-width:1.6;stroke-dasharray:100;stroke-dashoffset:0;opacity:.50;transition:opacity .22s ease}
+.tile-svg .svg-node{fill:currentColor;stroke:none;opacity:.56;transition:opacity .24s ease}
 
 @keyframes tileStrokeDraw{
   0%{stroke-dashoffset:100;opacity:.28}
@@ -1822,27 +1893,25 @@ html,body{background:var(--canvas);color:var(--ink)}
 }
 @keyframes tilePlaneBloom{
   0%{opacity:.05;transform:scale(.95)}
-  100%{opacity:.20;transform:scale(1)}
+  100%{opacity:.19;transform:scale(1)}
 }
 .arc.tile:hover .tile-svg .svg-main{animation:tileStrokeDraw .68s var(--ease-out) both}
 .arc.tile:hover .tile-svg .svg-detail{animation:tileDetailDraw .62s var(--ease-out) .12s both}
 .arc.tile:hover .tile-svg .svg-plane{animation:tilePlaneBloom .52s var(--ease-out) .18s both}
 .arc.tile:hover .tile-svg .svg-node{opacity:.95}
 
-/* 顶部徽标与快捷动作（停靠在展台四角，不压居中插画） */
-.tile-top{
-  position:absolute;top:8px;left:9px;right:9px;z-index:2;
+/* 1×1 方形卡顶部：极轻索引 + 悬停动作 */
+.tile-head{
+  position:relative;z-index:3;
   display:flex;align-items:center;justify-content:space-between;
-  pointer-events:none;
+  min-height:24px;
 }
-.tile-ver{
-  font-family:var(--mono);font-size:10px;color:var(--muted);
-  background:color-mix(in srgb,var(--panel) 88%,transparent);
-  padding:2px 6px;border-radius:5px;border:1px solid var(--line);
-  font-variant-numeric:tabular-nums;
+.tile-index{
+  font-family:var(--mono);font-size:10.5px;color:var(--muted);
+  opacity:.82;font-variant-numeric:tabular-nums;letter-spacing:.02em;
 }
 .tile-acts{
-  display:flex;gap:4px;pointer-events:auto;
+  display:flex;gap:4px;
   opacity:0;transform:translateY(-2px);
   transition:opacity .18s ease,transform .18s var(--ease-out);
 }
@@ -1853,42 +1922,74 @@ html,body{background:var(--canvas);color:var(--ink)}
   background:var(--panel);
   color:var(--ink-2);font-size:11px;font-weight:500;cursor:pointer;
   display:inline-flex;align-items:center;justify-content:center;
-  box-shadow:0 1px 2px rgba(15,23,42,.06);
+  box-shadow:0 1px 2px rgba(15,23,42,.05);
 }
 .tile-btn.icon{width:23px;padding:0}
 .tile-btn:hover{border-color:var(--line-strong);color:var(--ink)}
 
-/* 下方干净文字底座（彻底去掉模糊遮挡） */
-.tile-dock{
+/* 1×1 方形卡左下：2 行干脆文字 */
+.tile-meta{
   position:relative;z-index:2;
-  flex:1;display:flex;flex-direction:column;
-  padding:12px 6px 2px;
-  background:transparent;
+  margin-top:auto;padding-top:12px;
 }
 .tile-title{
-  font-family:var(--serif);font-size:16.5px;font-weight:650;
-  line-height:1.32;letter-spacing:-.015em;color:var(--ink);
+  font-family:var(--serif);font-size:17.5px;font-weight:650;
+  line-height:1.28;letter-spacing:-.015em;color:var(--ink);
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
 }
-.tile-sub{
-  margin-top:3px;font-size:12px;color:var(--muted);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-}
-.tile-foot{
+.tile-sub-row{
+  margin-top:5px;
   display:flex;align-items:center;justify-content:space-between;gap:8px;
-  margin-top:auto;padding-top:10px;
-  border-top:1px solid color-mix(in srgb,var(--line) 82%,transparent);
 }
-.tile-nums{
-  display:flex;flex-wrap:wrap;gap:4px 10px;
-  font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;
+.tile-sub{
+  font-size:12px;color:var(--muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-variant-numeric:tabular-nums;
 }
-.tile-nums b{color:var(--ink-2);font-weight:600;margin-right:2px}
 .tile-go{
   font-size:13px;color:var(--muted);flex:0 0 auto;
   transition:transform .2s var(--ease-out),color .2s ease;
 }
 .arc.tile:hover .tile-go{transform:translateX(3px);color:var(--c,var(--accent))}
+
+/* 卡片底边极细进度线 */
+.tile-bar{
+  position:absolute;left:0;right:0;bottom:0;height:2.5px;
+  background:color-mix(in srgb,var(--ink) 4.5%,transparent);
+  pointer-events:none;
+}
+.tile-bar span{
+  display:block;height:100%;background:var(--c,var(--accent));
+  opacity:.78;transition:opacity .2s ease;
+}
+.arc.tile:hover .tile-bar span{opacity:1}
+
+/* 末尾导入槽位 */
+.tile-add{
+  height:100%;min-height:224px;padding:20px;
+  border-radius:18px;
+  border:1px dashed var(--line-strong);
+  background:color-mix(in srgb,var(--panel) 50%,transparent);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;
+  color:var(--muted);cursor:pointer;text-align:center;
+  transition:border-color .2s ease,background .2s ease,color .2s ease,transform .24s var(--ease-out);
+}
+.tile-add:hover{
+  transform:translateY(-3px);
+  border-style:solid;
+  border-color:color-mix(in srgb,var(--accent) 45%,var(--line-strong));
+  background:var(--panel);
+  color:var(--ink);
+}
+.tile-add-ic{
+  width:34px;height:34px;border-radius:10px;
+  display:grid;place-items:center;
+  background:var(--fill);color:var(--ink-2);
+  transition:background .2s ease,color .2s ease;
+}
+.tile-add:hover .tile-add-ic{background:var(--accent-weak);color:var(--accent)}
+.tile-add b{font-size:13.5px;font-weight:600;color:var(--ink-2)}
+.tile-add span{font-size:11.5px;color:var(--muted)}
 
 /* 3) Hero FLIP 卡片放大展开整页转场 */
 .hero-morph{
