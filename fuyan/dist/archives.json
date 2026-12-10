@@ -1,6 +1,6 @@
 {
  "schema": "fuyan/catalog@1",
- "updatedAt": "2026-12-09",
+ "updatedAt": "2026-12-10",
  "archives": [
   {
    "id": "infectious",
@@ -27,13 +27,13 @@
   {
    "id": "cardiovascular",
    "title": "心血管系统",
-   "subtitle": "正式重点版 v4.0 · 14 名解 · 4 问答 · 2 病例 · 40 空预测",
-   "version": "4.0.0",
+   "subtitle": "正式重点版 v4.1 · 14 名解 · 4 问答（双版）· 2 病例 · 40 空预测",
+   "version": "4.1.0",
    "accent": "#B83B3B",
-   "notes": "14 英文名解（考 5）· 4 问答（考 2）· 2 病例 · 40 空预测 + 12 道 X 型 · 268 题",
-   "size": 172787,
-   "updatedAt": "2026-12-09",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/cardiovascular-4.0.0.zip"
+   "notes": "14 英文名解（考 5）· 4 问答（简洁/详细双版切换）· 2 病例 · 40 空预测 + 12 道 X 型 · 268 题",
+   "size": 176728,
+   "updatedAt": "2026-12-10",
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/cardiovascular-4.1.0.zip"
   },
   {
    "id": "urogenital",
