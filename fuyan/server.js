@@ -357,9 +357,13 @@ const api = {
   async importUrl(req, res) {
     const body = await readBody(req);
     if (!/^https?:\/\//i.test(body.url || '')) return fail(res, 400, '只支持 http(s) 链接');
+    const expected = body.expected;
+    if (expected && (typeof expected.id !== 'string' || typeof expected.version !== 'string' || !expected.version)) {
+      return fail(res, 400, '缺少要更新的存档或版本');
+    }
     const dl = await archiveLib.downloadToFile(body.url);
     try {
-      const r = await archiveLib.importArchive(dl.file, { mode: body.mode || 'replace' });
+      const r = await archiveLib.importArchive(dl.file, { mode: body.mode || 'replace', expected });
       send(res, 200, { ok: true, ...r, bytes: dl.size });
     } finally {
       fsp.rm(dl.dir, { recursive: true, force: true }).catch(() => {});
@@ -391,7 +395,15 @@ const api = {
     if (!data) {
       return send(res, 200, { ok: false, configured: true, url, items: [], message: '读取在线存档库失败：' + (lastErr ? lastErr.message : '未知错误') });
     }
-    const items = (data && (data.archives || data.items)) || [];
+    const installed = new Map((await store.listArchives()).map((a) => [a.id, a.version]));
+    const items = (data.archives || data.items || []).map((entry) => {
+      const localVersion = installed.get(entry.id);
+      return {
+        ...entry,
+        localVersion,
+        versionOrder: localVersion && entry.version ? updateLib.cmpVersion(entry.version, localVersion) : 0,
+      };
+    });
     send(res, 200, { ok: true, configured: true, url, source: used, updatedAt: data.updatedAt || '', items });
   },
 

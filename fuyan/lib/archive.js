@@ -11,6 +11,8 @@ const crypto = require('crypto');
 const store = require('./store');
 const winps = require('./winps');
 const backupLib = require('./backup');
+const { cmpVersion } = require('./update');
+const archiveWrites = new Set();
 
 const RUNTIME_TAGS = `
 <link rel="stylesheet" href="/content/overlay.css">
@@ -71,7 +73,7 @@ function assertInside(root, target) {
 }
 
 /** 导入：src 为文件夹或 .zip；返回 manifest */
-async function importArchive(src, { mode = 'replace' } = {}) {
+async function importArchive(src, { mode = 'replace', expected } = {}) {
   if (!src || !fs.existsSync(src)) throw new Error('路径不存在：' + src);
   const st = await fsp.stat(src);
   let workDir = src;
@@ -89,25 +91,50 @@ async function importArchive(src, { mode = 'replace' } = {}) {
     const manifest = await validateArchiveDir(workDir);
     const id = store.safeId(manifest.id);
     const target = assertInside(store.ARCHIVE_DIR, store.archivePath(id));
+    if (expected && (id !== expected.id || cmpVersion(manifest.version, expected.version) !== 0)) {
+      throw new Error('下载的存档或版本与在线列表不一致，请刷新后重试');
+    }
 
-    let bakDir = null;
-    if (fs.existsSync(target)) {
-      if (mode !== 'replace') throw new Error('同名存档已存在：' + id);
-      // 覆盖前先给用户数据留快照（批注/进度不随存档内容更新而丢失）
-      try { await backupLib.snapshotArchive(id, 'import'); } catch (e) { console.warn('[archive] 备份失败：', e.message); }
-      bakDir = target + '.bak-' + Date.now();
-      await fsp.rename(target, bakDir);
-    }
+    if (archiveWrites.has(id)) throw new Error('此存档正在处理，请稍后重试');
+    archiveWrites.add(id);
+    let stageDir;
     try {
-      await fsp.cp(workDir, target, { recursive: true });
-      await sanitizeContentHtml(path.join(target, 'content.html'));
-      await validateArchiveDir(target);
-    } catch (e) {
-      if (bakDir && fs.existsSync(bakDir) && !fs.existsSync(target)) await fsp.rename(bakDir, target);
-      throw e;
+      const replaced = fs.existsSync(target);
+      if (replaced && mode !== 'replace') throw new Error('同名存档已存在：' + id);
+      if (expected) {
+        const local = await store.readJSON(path.join(target, 'manifest.json'), null);
+        if (!local) throw new Error('本地存档已移除，请刷新后重试');
+        if (cmpVersion(manifest.version, local.version) <= 0) throw new Error('本地存档已是当前版本或更新版本，请刷新列表');
+      }
+
+      stageDir = await fsp.mkdtemp(path.join(store.TMP_DIR, 'archive-stage-'));
+      const next = path.join(stageDir, 'next');
+      await fsp.cp(workDir, next, { recursive: true });
+      await sanitizeContentHtml(path.join(next, 'content.html'));
+      await validateArchiveDir(next);
+      const previous = path.join(stageDir, 'previous');
+      if (replaced) {
+        // 用户进度和批注独立存放，覆盖课程内容前也保留一份快照。
+        try { await backupLib.snapshotArchive(id, 'import'); } catch (e) { console.warn('[archive] 备份失败：', e.message); }
+        await fsp.rename(target, previous);
+      }
+      try {
+        await fsp.rename(next, target);
+      } catch (e) {
+        if (replaced) {
+          try { await fsp.rename(previous, target); }
+          catch (restoreError) {
+            stageDir = null; // 保留可恢复的课程目录
+            throw new Error(`存档替换和恢复失败，原存档位于 ${previous}：${restoreError.message}`, { cause: e });
+          }
+        }
+        throw e;
+      }
+      return { id, manifest, replaced };
+    } finally {
+      if (stageDir) await fsp.rm(stageDir, { recursive: true, force: true }).catch(() => {});
+      archiveWrites.delete(id);
     }
-    if (bakDir) { try { await fsp.rm(bakDir, { recursive: true, force: true }); } catch (_) {} }
-    return { id, manifest, replaced: !!bakDir };
   } finally {
     if (tmpDir) { try { await fsp.rm(tmpDir, { recursive: true, force: true }); } catch (_) {} }
   }
@@ -125,10 +152,16 @@ async function exportArchive(id) {
 
 async function deleteArchive(id) {
   const dir = store.archivePath(id);
-  if (!fs.existsSync(dir)) throw new Error('存档不存在');
-  try { await backupLib.snapshotArchive(id, 'delete'); } catch (e) { console.warn('[archive] 删除前备份失败：', e.message); }
-  await fsp.rm(dir, { recursive: true, force: true });
-  return true;
+  if (archiveWrites.has(id)) throw new Error('此存档正在处理，请稍后重试');
+  archiveWrites.add(id);
+  try {
+    if (!fs.existsSync(dir)) throw new Error('存档不存在');
+    try { await backupLib.snapshotArchive(id, 'delete'); } catch (e) { console.warn('[archive] 删除前备份失败：', e.message); }
+    await fsp.rm(dir, { recursive: true, force: true });
+    return true;
+  } finally {
+    archiveWrites.delete(id);
+  }
 }
 
 /**
@@ -184,8 +217,7 @@ async function buildContentDoc(id, nonce) {
 async function downloadToFile(url, { maxBytes = 300 * 1024 * 1024, timeout = 120000 } = {}) {
   const http = require('http');
   const https = require('https');
-  const dir = path.join(store.TMP_DIR, 'url-' + Date.now());
-  fs.mkdirSync(dir, { recursive: true });
+  const dir = await fsp.mkdtemp(path.join(store.TMP_DIR, 'url-'));
 
   const fetchOne = (u, redirects = 0) => new Promise((resolve, reject) => {
     if (redirects > 5) return reject(new Error('重定向次数过多'));
@@ -219,9 +251,13 @@ async function downloadToFile(url, { maxBytes = 300 * 1024 * 1024, timeout = 120
     req.on('timeout', () => req.destroy(new Error('下载超时')));
   });
 
-  const r = await fetchOne(url);
-  if (!/\.(zip|fuyan)$/i.test(r.file)) throw new Error('链接不是 .zip 存档包');
-  return { ...r, dir };
+  try {
+    const r = await fetchOne(url);
+    return { ...r, dir };
+  } catch (error) {
+    await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+    throw error;
+  }
 }
 
 module.exports = { importArchive, exportArchive, deleteArchive, buildContentDoc, findManifestRoot, downloadToFile, newNonce, sanitizeContentHtml };
