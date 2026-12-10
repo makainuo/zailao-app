@@ -49,6 +49,10 @@ REQUIRED_ARCHIVE_FILES = (
     "server.js",
     "runtime/node/node.exe",
     "启动再捞我一下.vbs",
+    "再捞我一下.exe",
+    "Microsoft.Web.WebView2.Core.dll",
+    "Microsoft.Web.WebView2.WinForms.dll",
+    "WebView2Loader.dll",
 )
 
 

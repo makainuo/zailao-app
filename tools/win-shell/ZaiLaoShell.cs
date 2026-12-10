@@ -4,10 +4,12 @@ using System.Drawing;
 using System.IO;
 using System.Net;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -48,6 +50,7 @@ namespace ZaiLaoShell
     public class MainForm : Form
     {
         private readonly string _appRoot;
+        private readonly string _dataRoot;
         private readonly string _baseUrl;
         private readonly int _port;
         private Process _serverProc;
@@ -55,9 +58,10 @@ namespace ZaiLaoShell
         private WebView2 _webView;
         private string _currentTheme = "light";
 
-        public MainForm(string appRoot, int port)
+        public MainForm(string appRoot, string dataRoot, int port)
         {
             _appRoot = appRoot;
+            _dataRoot = dataRoot;
             _port = port;
             _baseUrl = "http://127.0.0.1:" + port;
 
@@ -94,8 +98,7 @@ namespace ZaiLaoShell
         {
             try
             {
-                string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-                string cfgPath = Path.Combine(appData, "fuyan", "config.json");
+                string cfgPath = Path.Combine(_dataRoot, "config.json");
                 if (File.Exists(cfgPath))
                 {
                     string json = File.ReadAllText(cfgPath, Encoding.UTF8);
@@ -167,8 +170,7 @@ namespace ZaiLaoShell
                     return;
                 }
 
-                string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-                string userDataFolder = Path.Combine(appData, "fuyan", "webview2");
+                string userDataFolder = Path.Combine(_dataRoot, "webview2");
                 Directory.CreateDirectory(userDataFolder);
 
                 var env = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
@@ -263,14 +265,26 @@ namespace ZaiLaoShell
                 req.ReadWriteTimeout = 450;
                 req.Proxy = null;
                 using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var stream = resp.GetResponseStream())
+                using (var reader = new StreamReader(stream, Encoding.UTF8))
                 {
-                    return (int)resp.StatusCode == 200;
+                    var health = new JavaScriptSerializer().Deserialize<BackendHealth>(reader.ReadToEnd());
+                    return health != null && health.app == "fuyan"
+                        && string.Equals(health.root, _appRoot, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(health.dataDir, _dataRoot, StringComparison.OrdinalIgnoreCase);
                 }
             }
             catch
             {
                 return false;
             }
+        }
+
+        private class BackendHealth
+        {
+            public string app { get; set; }
+            public string root { get; set; }
+            public string dataDir { get; set; }
         }
 
         private async Task<bool> EnsureBackendRunningAsync()
@@ -293,6 +307,7 @@ namespace ZaiLaoShell
                 WindowStyle = ProcessWindowStyle.Hidden
             };
 
+            psi.EnvironmentVariables["FUYAN_DATA"] = _dataRoot;
             _serverProc = Process.Start(psi);
             _ownsServer = _serverProc != null;
 
@@ -321,13 +336,28 @@ namespace ZaiLaoShell
 
     static class Program
     {
-        private const string MutexName = "Local\\ZaiLaoApp_NativeShell_v1";
+        private static string GetMutexName(string appRoot)
+        {
+            using (var sha = SHA256.Create())
+            {
+                var bytes = Encoding.UTF8.GetBytes(appRoot.ToUpperInvariant());
+                return "Local\\ZaiLaoApp_NativeShell_" + BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
+            }
+        }
 
         [STAThread]
         static void Main(string[] args)
         {
+            string appRoot = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+            string dataRoot = Environment.GetEnvironmentVariable("FUYAN_DATA");
+            if (string.IsNullOrEmpty(dataRoot))
+            {
+                string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+                dataRoot = Path.Combine(appData, "fuyan");
+            }
+            dataRoot = Path.GetFullPath(dataRoot).TrimEnd(Path.DirectorySeparatorChar);
             bool createdNew;
-            using (var mutex = new Mutex(true, MutexName, out createdNew))
+            using (var mutex = new Mutex(true, GetMutexName(appRoot), out createdNew))
             {
                 if (!createdNew)
                 {
@@ -339,7 +369,6 @@ namespace ZaiLaoShell
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
 
-                string appRoot = AppDomain.CurrentDomain.BaseDirectory;
                 int port = 5279;
                 for (int i = 0; i < args.Length - 1; i++)
                 {
@@ -350,7 +379,7 @@ namespace ZaiLaoShell
                     }
                 }
 
-                Application.Run(new MainForm(appRoot, port));
+                Application.Run(new MainForm(appRoot, dataRoot, port));
             }
         }
 
@@ -358,16 +387,25 @@ namespace ZaiLaoShell
         {
             try
             {
-                var self = Process.GetCurrentProcess();
-                foreach (var p in Process.GetProcessesByName(self.ProcessName))
+                using (var self = Process.GetCurrentProcess())
                 {
-                    if (p.Id == self.Id) continue;
-                    IntPtr h = p.MainWindowHandle;
-                    if (h != IntPtr.Zero)
+                    foreach (var p in Process.GetProcessesByName(self.ProcessName))
                     {
-                        if (NativeMethods.IsIconic(h)) NativeMethods.ShowWindow(h, NativeMethods.SW_RESTORE);
-                        NativeMethods.SetForegroundWindow(h);
-                        break;
+                        using (p)
+                        {
+                            if (p.Id == self.Id) continue;
+                            try
+                            {
+                                if (!string.Equals(p.MainModule.FileName, Application.ExecutablePath,
+                                    StringComparison.OrdinalIgnoreCase)) continue;
+                                IntPtr h = p.MainWindowHandle;
+                                if (h == IntPtr.Zero) continue;
+                                if (NativeMethods.IsIconic(h)) NativeMethods.ShowWindow(h, NativeMethods.SW_RESTORE);
+                                NativeMethods.SetForegroundWindow(h);
+                                return;
+                            }
+                            catch { }
+                        }
                     }
                 }
             }

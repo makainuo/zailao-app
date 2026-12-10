@@ -44,6 +44,7 @@ $argsList = @(
   "/reference:System.Core.dll",
   "/reference:System.Drawing.dll",
   "/reference:System.Windows.Forms.dll",
+  "/reference:System.Web.Extensions.dll",
   "/reference:$coreDll",
   "/reference:$wfDll",
   "/out:$outExe",
