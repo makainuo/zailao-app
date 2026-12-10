@@ -465,10 +465,12 @@ async function boot() {
   nav.idx = 0;
   await route();
   updateNavButtons();
-  checkUpdateSoon();
-
   $('#boot').classList.add('gone');
-  setTimeout(() => $('#boot').remove(), 500);
+  setTimeout(() => {
+    $('#boot').remove();
+    showUpdateNotice();
+  }, 500);
+  startUpdateChecks();
 
   const params = new URLSearchParams(location.search);
   if (params.has('e2e')) {
@@ -500,20 +502,55 @@ function bindHeader() {
 
 /* ---------------------------------------------------------------- 软件更新 */
 let updateInfo = null;
+let updateCheck = null;
+let lastUpdateCheck = 0;
+let updateNoticeTimer;
+const shownUpdates = new Set();
 
-async function checkUpdateSoon() {
-  try {
-    const r = await api.appUpdate();
+function checkUpdateSoon() {
+  if (updateCheck) return updateCheck;
+  lastUpdateCheck = Date.now();
+  updateCheck = api.appUpdate().then((r) => {
     updateInfo = r;
     const btn = $('#btn-update');
-    if (r && r.ok && r.hasUpdate) {
+    if (r.hasUpdate) {
       btn.hidden = false;
       btn.title = r.message || '有新版本';
       btn.innerHTML = `<svg class="ico" viewBox="0 0 16 16"><use href="#i-up"/></svg><em>v${esc(r.remote.version)}</em>`;
     } else {
       btn.hidden = true;
     }
-  } catch (_) {}
+    return r;
+  }).catch((error) => error.data || { ok: false, message: error.message })
+    .finally(() => { updateCheck = null; });
+  return updateCheck;
+}
+
+function updateKey(info) {
+  return JSON.stringify([info.remote.version, info.remote.update]);
+}
+
+function showUpdateNotice() {
+  clearTimeout(updateNoticeTimer);
+  if ($('#boot') || document.hidden || !updateInfo?.hasUpdate || shownUpdates.has(updateKey(updateInfo))) return;
+  if ($('#modal-root').childElementCount || !$('#cmdk').hidden) {
+    updateNoticeTimer = setTimeout(showUpdateNotice, 2000);
+    return;
+  }
+  openUpdateBox();
+}
+
+function startUpdateChecks() {
+  const refresh = () => { void checkUpdateSoon().then(showUpdateNotice); };
+  const onReturn = () => {
+    if (document.hidden) return;
+    if (Date.now() - lastUpdateCheck >= 60000) refresh();
+    else showUpdateNotice();
+  };
+  refresh();
+  setInterval(refresh, 5 * 60 * 1000);
+  window.addEventListener('focus', onReturn);
+  document.addEventListener('visibilitychange', onReturn);
 }
 
 export function openUpdateBox(info = updateInfo) {
@@ -521,8 +558,9 @@ export function openUpdateBox(info = updateInfo) {
   const remote = r.remote || {};
   const local = r.local || {};
   const canOpen = /^https?:\/\//.test(remote.url || '');
+  if (r.hasUpdate) shownUpdates.add(updateKey(r));
   const box = openModal(
-    `<h3>软件更新</h3>
+    `<h3 id="software-update-title">${r.hasUpdate ? '发现软件新版本' : '软件更新'}</h3>
      <p class="sub">当前 v${esc(local.version || '')}${remote.version ? ` · 远端 v${esc(remote.version)}` : ''}</p>
      ${r.platform === 'darwin' ? '<div class="note" style="margin-bottom:12px">macOS 版不支持自动安装：检测到新版本时请手动替换程序包。</div>' : ''}
      ${r.ok ? '' : `<div class="note" style="margin-bottom:12px">${esc(r.message || '检查失败')}</div>`}
@@ -531,7 +569,7 @@ export function openUpdateBox(info = updateInfo) {
      <p class="sub" data-u="status" role="status" hidden></p>
      <progress data-u="progress" max="100" style="width:100%" hidden></progress>
      <div class="foot">
-       <button class="btn" data-u="close">关闭</button>
+       <button class="btn" data-u="close">${r.hasUpdate ? '暂不更新' : '关闭'}</button>
        <button class="btn" data-u="recheck">重新检查</button>
        ${canOpen ? '<button class="btn" data-u="open">浏览器下载</button>' : ''}
        ${r.canInstall ? '<button class="btn primary" data-u="download">下载并更新</button>' : ''}
@@ -540,11 +578,15 @@ export function openUpdateBox(info = updateInfo) {
      </div>`,
     {
       onMount(el) {
+        el.setAttribute('role', 'dialog');
+        el.setAttribute('aria-modal', 'true');
+        el.setAttribute('aria-labelledby', 'software-update-title');
         el.querySelector('[data-u=close]').onclick = closeModal;
         el.querySelector('[data-u=recheck]').onclick = async () => {
-          closeModal();
-          await checkUpdateSoon();
-          openUpdateBox();
+          const recheck = el.querySelector('[data-u=recheck]');
+          recheck.disabled = true;
+          const result = await checkUpdateSoon();
+          if (el.isConnected) openUpdateBox(result);
         };
         const o = el.querySelector('[data-u=open]');
         if (o) o.onclick = () => api.openExternal(remote.url).catch(() => {});
@@ -567,6 +609,7 @@ function bindUpdateJob(box, version) {
   let restartDeadline = 0;
 
   function draw(job) {
+    if (job.version && job.version !== version && !restarting) return;
     clearTimeout(timer);
     const { phase, error, bytes, received } = job;
     const fetching = phase === 'downloading' || phase === 'verifying';

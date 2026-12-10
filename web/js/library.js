@@ -4,6 +4,9 @@ import { api } from './api.js';
 import { App } from './app.js';
 import { subjectArtSvg, subjectArtUrl, subjectArtColor, resolveSubjectKey } from './subject-art.js';
 
+const catalogDownloads = new Map();
+let renderId = 0;
+
 function sourceLabel(m) {
   const s = m.source || {};
   if (s.kind === 'quark') return '历史导入（旧网盘通道）';
@@ -49,6 +52,8 @@ function examLabel(exam) {
   return exam ? `，考试日期 ${esc(exam.date)}` : '';
 }
 
+const localUpdateButton = '<button class="tile-btn tile-update" type="button" hidden>更新</button>';
+
 function heroTile(m, index, progress, exam) {
   const color = subjectColor(m, index);
   const qTotal = (m.quiz && m.quiz.total) || 0;
@@ -63,6 +68,7 @@ function heroTile(m, index, progress, exam) {
       <div class="hero-top">
         <span class="hero-kicker">继续学习</span>
         <span class="tile-index">v${esc(m.version || '')}</span>
+        ${localUpdateButton}
       </div>
       <h2 class="hero-title">${esc(m.title)}</h2>
       ${exam ? examDate(exam) : ''}
@@ -85,7 +91,10 @@ function card(m, index = 0, orderNo = 1, exam) {
   const idxStr = String(orderNo).padStart(2, '0');
   return `<article class="arc tile" data-id="${esc(m.id)}" data-color="${esc(color)}" data-title="${esc(m.title)}" tabindex="0" role="button" aria-label="打开 ${esc(m.title)}${examLabel(exam)}" style="--arc-accent:${esc(color)};--c:${esc(color)};">
     <div class="tile-head">
-      <span class="tile-index">${idxStr} · v${esc(m.version || '')}</span>
+      <div class="tile-version">
+        <span class="tile-index">${idxStr} · v${esc(m.version || '')}</span>
+        ${localUpdateButton}
+      </div>
       <div class="tile-acts">
         ${qTotal ? `<button class="tile-btn" type="button" data-quiz="${esc(m.id)}" title="开始刷题">刷题</button>` : ''}
         <button class="tile-btn icon" type="button" data-more="${esc(m.id)}" title="更多操作"><svg class="ico" viewBox="0 0 16 16"><use href="#i-more"/></svg></button>
@@ -107,7 +116,7 @@ function card(m, index = 0, orderNo = 1, exam) {
 function pendingExamTile(exam) {
   const color = subjectArtColor(exam.subject);
   return `<article class="arc tile tile-exam" data-pending-subject="${esc(exam.subject)}" data-pending-title="${esc(exam.title)}" data-pending-date="${esc(exam.date)}" data-pending-period="${esc(exam.period || '')}" tabindex="0" role="button" aria-label="${esc(exam.title)} 待做，点击导入或复制 Agent 制作指令" style="--c:${esc(color)}">
-    <div class="tile-head">${examBadge}<span class="tile-index">${esc(exam.subject)}</span></div>
+    <div class="tile-head">${examBadge}</div>
     <div class="tile-art">${subjectArtSvg(exam.subject)}</div>
     <div class="tile-meta">
       <div class="tile-title">${esc(exam.title)}</div>
@@ -188,14 +197,16 @@ function openPendingExamModal(exam) {
 }
 
 function onlineCard(it, idx = 0) {
-  const installed = (state.archives || []).some((a) => a.id === it.id);
+  const available = hasCatalogUpdate(it);
+  const older = it.versionOrder < 0;
+  const label = available ? '更新' : older ? '本地版本较新' : it.localVersion ? '重新下载' : '下载导入';
   const color = subjectColor(it, idx + 2);
   return `
     <div class="arc" data-catalog-id="${esc(it.id)}" style="--arc-accent:${esc(color)};--c:${esc(color)};${artVar(it.id, it.title)}">
       <button class="arc-head" type="button" aria-expanded="false" title="展开在线存档信息">
         <span class="arc-art"></span>
         <span class="arc-title">${esc(it.title || it.id)}</span>
-        ${installed ? '<span class="tag plain">已安装</span>' : ''}
+        ${available ? '<span class="tag bad">可更新</span>' : it.localVersion ? '<span class="tag plain">已安装</span>' : ''}
         <span class="arc-badge">${it.version ? 'v' + esc(it.version) : '在线'}</span>
         <span class="arc-chev"><svg class="ico" viewBox="0 0 16 16"><use href="#i-chevron"/></svg></span>
       </button>
@@ -205,7 +216,7 @@ function onlineCard(it, idx = 0) {
         <div class="meta">
           <span class="tag plain">${it.size ? Math.round(it.size / 1024) + ' KB' : '在线'}</span>
           <span>${esc(it.updatedAt || '')}</span>
-          <div class="acts"><button class="btn sm" data-curl='${esc(JSON.stringify(it.url || ''))}'>${installed ? '重新下载' : '下载导入'}</button></div>
+          <div class="acts"><button class="btn sm${available ? ' primary' : ''}" type="button" data-catalog-download ${older || !it.url ? 'disabled' : ''}>${label}</button></div>
         </div>
       </div>
     </div>`;
@@ -231,7 +242,8 @@ function renderLibrarySide(archives, activeId) {
     <div class="side-foot">本地优先<br>v${esc(state.version || '')}</div>`;
 }
 
-export async function render() {
+export async function render({ tab = 'local' } = {}) {
+  const seq = ++renderId;
   document.title = '再捞我一下';
   const main = document.getElementById('main');
   main.className = 'main scroll';
@@ -246,6 +258,7 @@ export async function render() {
   if (recent) {
     try { progress = (await api.getProgress(recent.id)).progress; } catch (_) {}
   }
+  if (seq !== renderId) return;
   const totalQ = archives.reduce((n, a) => n + ((a.quiz && a.quiz.total) || 0), 0);
   const today = new Date().toLocaleDateString('sv-SE');
   const configured = state.config?.ui?.exams;
@@ -287,8 +300,8 @@ export async function render() {
       </div>
       <div class="lib-head-right">
         <div class="lib-seg" role="tablist" aria-label="存档来源">
-          <button class="seg-btn on" type="button" role="tab" aria-selected="true" data-tab="local">本地 <span>${archives.length}</span></button>
-          <button class="seg-btn" type="button" role="tab" aria-selected="false" data-tab="online">在线 <span id="online-tab-count">·</span></button>
+          <button class="seg-btn${tab === 'local' ? ' on' : ''}" type="button" role="tab" aria-selected="${tab === 'local'}" data-tab="local">本地 <span>${archives.length}</span></button>
+          <button class="seg-btn${tab === 'online' ? ' on' : ''}" type="button" role="tab" aria-selected="${tab === 'online'}" data-tab="online">在线 <span id="online-tab-count">·</span></button>
         </div>
         <div class="lib-head-acts" id="convert-card">
           <button class="btn sm" type="button" id="btn-convert">导入资料</button>
@@ -296,8 +309,8 @@ export async function render() {
         </div>
       </div>
     </header>
-    <div id="tab-local">${bentoHtml}</div>
-    <div id="tab-online" hidden>
+    <div id="tab-local" ${tab === 'online' ? 'hidden' : ''}>${bentoHtml}</div>
+    <div id="tab-online" ${tab === 'local' ? 'hidden' : ''}>
       <div class="col-head"><h3>GitHub 在线存档</h3><span>作者发布</span></div>
       <div id="online-catalog"></div>
     </div>
@@ -383,49 +396,80 @@ async function loadCatalog() {
   host.innerHTML = '<div class="col-empty">正在读取在线存档库…</div>';
   try {
     const r = await api.catalog();
+    if (!host.isConnected) return;
     if (!r.configured) {
       host.innerHTML = `<div class="col-empty">还没有配置在线存档库。<br>在设置里填入 archives.json 地址即可。</div>`;
       return;
     }
-    if (!r.ok) {
-      host.innerHTML = `<div class="col-empty">读取在线存档库失败：${esc(r.message || '未知错误')}<br>
-        <button class="btn sm" id="catalog-retry" style="margin-top:8px">重试</button></div>`;
-      const rb = $('#catalog-retry');
-      if (rb) rb.onclick = () => loadCatalog();
-      return;
-    }
+    $('#online-tab-count').textContent = String(r.items.length);
     if (!r.items.length) {
       host.innerHTML = `<div class="col-empty">作者还没有发布在线存档。</div>`;
       return;
     }
-    const tabCount = $('#online-tab-count');
-    if (tabCount) tabCount.textContent = String(r.items.length);
     host.innerHTML = `<div class="lib-grid online-grid">${r.items.map((it, idx) => onlineCard(it, idx)).join('')}</div>`;
     bindArcToggles(host);
-    host.querySelectorAll('[data-curl]').forEach((b) => {
-      b.onclick = async (e) => {
-        e.stopPropagation();
-        const url = JSON.parse(b.dataset.curl);
-        if (!url) return toast('这个条目没有下载地址', 'bad');
-        b.disabled = true;
-        b.textContent = '下载中…';
-        try {
-          const res = await api.importUrl(url);
-          toast(`已导入「${res.manifest.title}」`, 'ok');
-          await App.reloadArchives();
-          await render();
-        } catch (e) {
-          b.disabled = false;
-          b.textContent = '下载导入';
-          toast(e.message, 'bad', 5000);
-        }
-      };
+    const entries = new Map(r.items.map((it) => [it.id, it]));
+    const localButtons = new Map();
+    $('#tab-local').querySelectorAll('.tile[data-id]').forEach((tile) => {
+      const entry = entries.get(tile.dataset.id);
+      const button = $('.tile-update', tile);
+      button.hidden = !hasCatalogUpdate(entry);
+      if (button.hidden) return;
+      button.title = `v${entry.localVersion} → v${entry.version}`;
+      button.setAttribute('aria-label', `更新${entry.title || tile.dataset.title}到 v${entry.version}`);
+      localButtons.set(entry.id, button);
+    });
+    host.querySelectorAll('[data-catalog-id]').forEach((card) => {
+      const entry = entries.get(card.dataset.catalogId);
+      const onlineButton = $('[data-catalog-download]', card);
+      if (onlineButton.disabled) return;
+      bindCatalogDownload(entry, [onlineButton, localButtons.get(entry.id)].filter(Boolean));
     });
   } catch (e) {
-    host.innerHTML = `<div class="col-empty">读取在线存档库失败：${esc(e.message || '网络不可用')}<br>
+    if (!host.isConnected) return;
+    host.innerHTML = `<div class="col-empty">${esc(e.data?.message || `读取在线存档库失败：${e.message || '网络不可用'}`)}<br>
       <button class="btn sm" id="catalog-retry" style="margin-top:8px">重试</button></div>`;
-    const rb = $('#catalog-retry');
-    if (rb) rb.onclick = () => loadCatalog();
+    $('#catalog-retry', host).onclick = loadCatalog;
+  }
+}
+
+function hasCatalogUpdate(entry) {
+  return entry?.versionOrder > 0 && Boolean(entry.url);
+}
+
+function bindCatalogDownload(entry, buttons) {
+  const labels = buttons.map((button) => button.textContent);
+  const update = hasCatalogUpdate(entry);
+  const setBusy = (busy) => buttons.forEach((button, i) => {
+    button.disabled = busy;
+    button.textContent = busy ? (update ? '更新中…' : '下载中…') : labels[i];
+  });
+  const pending = catalogDownloads.get(entry.id);
+  if (pending) {
+    setBusy(true);
+    void pending.then(() => setBusy(false));
+  }
+  for (const button of buttons) {
+    button.onclick = (e) => {
+      e.stopPropagation();
+      if (catalogDownloads.has(entry.id)) return;
+      setBusy(true);
+      const expected = update ? { id: entry.id, version: entry.version } : undefined;
+      const download = api.importUrl(entry.url, expected)
+        .then(async (res) => {
+          await App.reloadArchives();
+          toast(`已${update ? '更新' : '导入'}「${res.manifest.title}」${update ? ` · v${res.manifest.version}` : ''}`, 'ok');
+          if ($('#online-catalog')) {
+            await render({ tab: $('#tab-online').hidden ? 'local' : 'online' });
+          }
+        })
+        .catch((error) => toast(error.message, 'bad', 5000))
+        .finally(() => {
+          catalogDownloads.delete(entry.id);
+          setBusy(false);
+        });
+      catalogDownloads.set(entry.id, download);
+    };
   }
 }
 
@@ -511,7 +555,7 @@ function bindCards(root) {
       });
     };
     tile.onclick = (e) => {
-      if (e.target.closest('[data-quiz],[data-more]')) return;
+      if (e.target.closest('button')) return;
       launch();
     };
     tile.onkeydown = (e) => {
@@ -615,4 +659,4 @@ function openMore(id) {
   );
 }
 
-export function destroy() {}
+export function destroy() { renderId++; }

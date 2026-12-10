@@ -1,8 +1,8 @@
 {
-  "version": "0.4.1",
-  "update": 16,
-  "notes": "首页默认展示本学期待考课程槽位（点击可一键复制给 AI Agent 的制作指令，导入自动替换对应卡片），并优化打开课程卡片时背景色平滑渐变为正文底色。",
-  "url": "https://github.com/makainuo/zailao-app/releases/download/v0.4.1/zailao-v0.4.1.zip",
+  "version": "0.4.2",
+  "update": 17,
+  "notes": "发现软件新版本时可弹窗提醒，支持暂不更新。本地课程卡片可直接更新过期存档，在线存档显示对应操作，首页待做卡片隐藏英文标识。",
+  "url": "https://github.com/makainuo/zailao-app/releases/download/v0.4.2/zailao-v0.4.2.zip",
   "capabilities": [
     "lesson-navigation",
     "in-app-updates"

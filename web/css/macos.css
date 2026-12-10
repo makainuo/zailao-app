@@ -754,7 +754,7 @@ body.reading .main{height:calc(100vh - var(--top-h))}
   padding:8px 11px;border-radius:7px;margin-bottom:12px;
   max-height:120px;overflow:auto;
 }
-.modal .foot{display:flex;gap:7px;justify-content:flex-end;margin-top:16px}
+.modal .foot{display:flex;flex-wrap:wrap;gap:7px;justify-content:flex-end;margin-top:16px}
 .modal .foot .btn{min-width:68px}
 .modal .btns .btn{justify-content:flex-start}
 
@@ -1840,7 +1840,7 @@ html,body{background:var(--canvas);color:var(--ink)}
   flex:1;min-width:0;max-width:62%;
   display:flex;flex-direction:column;
 }
-.hero-top{display:flex;align-items:center;gap:10px}
+.hero-top,.tile-version{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .hero-kicker{
   font-family:var(--mono);font-size:10.5px;font-weight:600;
   letter-spacing:.09em;color:var(--c,var(--accent));
@@ -1966,6 +1966,8 @@ html,body{background:var(--canvas);color:var(--ink)}
 }
 .tile-btn.icon{width:23px;padding:0}
 .tile-btn:hover{border-color:var(--line-strong);color:var(--ink)}
+.tile-update{gap:5px;color:var(--bad);white-space:nowrap}
+.tile-update::before{content:"";width:6px;height:6px;flex:none;border-radius:50%;background:var(--bad)}
 
 /* 1×1 方形卡左下：2 行干脆文字 */
 .tile-meta{
