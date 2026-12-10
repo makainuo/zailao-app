@@ -1,8 +1,8 @@
 {
-  "version": "0.4.2",
-  "update": 17,
-  "notes": "发现软件新版本时可弹窗提醒，支持暂不更新。本地课程卡片可直接更新过期存档，在线存档显示对应操作，首页待做卡片隐藏英文标识。",
-  "url": "https://github.com/makainuo/zailao-app/releases/download/v0.4.2/zailao-v0.4.2.zip",
+  "version": "0.4.3",
+  "update": 18,
+  "notes": "修复 Windows 原生窗口占用安装目录导致软件更新失败的问题。从桌面窗口选择重启并安装后，更新程序会自动关闭并重新打开桌面窗口。",
+  "url": "https://github.com/makainuo/zailao-app/releases/download/v0.4.3/zailao-v0.4.3.zip",
   "capabilities": [
     "lesson-navigation",
     "in-app-updates"
