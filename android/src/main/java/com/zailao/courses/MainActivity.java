@@ -35,6 +35,7 @@ public final class MainActivity extends Activity {
     private static final String APP_URL = "https://" + APP_HOST + "/";
     private static final int PICK_ARCHIVE = 41;
     private static final Pattern END_HEAD = Pattern.compile("</head\\s*>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern REVIEW_BOARD = Pattern.compile("class=[\"'][^\"']*\\breview-board\\b");
     private static final String APP_POLICY = "default-src 'none'; script-src 'self'; "
             + "style-src 'self'; img-src 'self'; connect-src 'self'; frame-src https://"
             + CONTENT_HOST + "; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -46,14 +47,8 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         if (store == null) store = new CourseStore(getFilesDir());
-        int background = Color.rgb(247, 247, 252);
-        getWindow().setStatusBarColor(background);
-        getWindow().setNavigationBarColor(background);
-        getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-
         web = new WebView(this);
-        web.setBackgroundColor(background);
+        setAppearance(getPreferences(MODE_PRIVATE).getString("theme", "light"));
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -65,6 +60,18 @@ public final class MainActivity extends Activity {
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);
         setContentView(web);
         if (state == null || web.restoreState(state) == null) web.loadUrl(APP_URL);
+    }
+
+    private void setAppearance(String theme) {
+        boolean dark = "dark".equals(theme);
+        boolean paper = "paper".equals(theme);
+        int background = dark ? Color.rgb(23, 21, 32)
+                : paper ? Color.rgb(246, 239, 228) : Color.rgb(244, 243, 249);
+        getWindow().setStatusBarColor(background);
+        getWindow().setNavigationBarColor(background);
+        getWindow().getDecorView().setSystemUiVisibility(dark ? 0
+                : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        web.setBackgroundColor(background);
     }
 
     @Override
@@ -156,7 +163,7 @@ public final class MainActivity extends Activity {
                 && uri.getPort() == -1 && uri.getUserInfo() == null;
     }
 
-    private static WebResourceResponse handleApi(WebResourceRequest request, String path)
+    private WebResourceResponse handleApi(WebResourceRequest request, String path)
             throws IOException, JSONException {
         boolean trusted = false;
         for (Map.Entry<String, String> header : request.getRequestHeaders().entrySet()) {
@@ -170,6 +177,16 @@ public final class MainActivity extends Activity {
         if (path.equals("/api/install") && "POST".equals(request.getMethod())) {
             return json(200, "OK", store.download(id).toString());
         }
+        if (path.equals("/api/appearance") && "POST".equals(request.getMethod())) {
+            String theme = request.getUrl().getQueryParameter("theme");
+            if (theme == null || !theme.matches("light|paper|dark")) return blocked();
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                getPreferences(MODE_PRIVATE).edit().putString("theme", theme).apply();
+                setAppearance(theme);
+            });
+            return json(200, "OK", "{}");
+        }
         if (!"GET".equals(request.getMethod())) return blocked();
         switch (path) {
             case "/api/library":
@@ -178,6 +195,8 @@ public final class MainActivity extends Activity {
                 return json(200, "OK", store.onlineCatalog().toString());
             case "/api/course":
                 return json(200, "OK", store.course(id).toString());
+            case "/api/content":
+                return json(200, "OK", new JSONObject().put("html", store.content(id)).toString());
             default:
                 return blocked();
         }
@@ -188,7 +207,7 @@ public final class MainActivity extends Activity {
         if (path.matches("/brand/(logo\\.svg|subjects/[a-z]+\\.svg)")) {
             return stream("image/svg+xml", getAssets().open(path.substring(1)), APP_POLICY);
         }
-        if (!path.matches("/(index\\.html|app\\.js|app\\.css)")) return blocked();
+        if (!path.matches("/(index\\.html|app\\.css|(app|study|quiz|search|content-index)\\.js)")) return blocked();
         return stream(mime(path), getAssets().open("mobile" + path), APP_POLICY);
     }
 
@@ -196,7 +215,7 @@ public final class MainActivity extends Activity {
         if (path.matches("/content/(runtime\\.js|overlay(-b)?\\.css)")) {
             return stream(mime(path), getAssets().open(path.substring(1)), null);
         }
-        if (path.equals("/mobile/reader.js") || path.equals("/mobile/reader.css")) {
+        if (path.matches("/mobile/(reader\\.css|(reader|content-index)\\.js)")) {
             return stream(mime(path), getAssets().open(path.substring(1)), null);
         }
         String[] parts = path.split("/", 5);
@@ -214,11 +233,14 @@ public final class MainActivity extends Activity {
 
     private static WebResourceResponse readerDocument(String original) {
         String nonce = UUID.randomUUID().toString();
+        String overlay = REVIEW_BOARD.matcher(original).find() ? ""
+                : "<link rel=\"stylesheet\" href=\"/content/overlay-b.css\">";
         String tags = "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
                 + "<link rel=\"stylesheet\" href=\"/content/overlay.css\">"
-                + "<link rel=\"stylesheet\" href=\"/content/overlay-b.css\">"
+                + overlay
                 + "<link rel=\"stylesheet\" href=\"/mobile/reader.css\">"
                 + "<script defer nonce=\"" + nonce + "\" src=\"/content/runtime.js\"></script>"
+                + "<script defer nonce=\"" + nonce + "\" src=\"/mobile/content-index.js\"></script>"
                 + "<script defer nonce=\"" + nonce + "\" src=\"/mobile/reader.js\"></script>";
         Matcher endHead = END_HEAD.matcher(original);
         String html = endHead.find() ? original.substring(0, endHead.start()) + tags

@@ -8,7 +8,10 @@ const subjectArt = new Set(['cardiovascular', 'digestive', 'endocrine', 'hematol
 const state = {
   installed: [], listing: null, loading: false, catalogError: '', homeError: '',
   tab: 'local', pending: new Set(), course: null, mode: '', frame: null, toc: null, serial: 0,
+  revision: 0, recent: '', openGroups: new Set(), target: null,
 };
+const appearanceDefaults = { theme: 'light', size: 'normal', spacing: 'normal' };
+const appearance = { ...appearanceDefaults, ...readSetting('appearance', {}) };
 let noticeTimer;
 
 function element(tag, className, text) {
@@ -44,11 +47,24 @@ async function api(path, method = 'GET') {
   return data;
 }
 
+function readSetting(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem('zailao:' + key)) ?? fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
+
+function writeSetting(key, value) {
+  try { localStorage.setItem('zailao:' + key, JSON.stringify(value)); }
+  catch (_) { flash('设置暂时无法保存。'); }
+}
+
 function readLocal(id) {
   try {
-    return JSON.parse(localStorage.getItem('progress:' + id)) || {};
+    return ZailaoStudy.normalize(JSON.parse(localStorage.getItem('progress:' + id)) || {});
   } catch (_) {
-    return {};
+    return ZailaoStudy.normalize({});
   }
 }
 
@@ -60,9 +76,24 @@ function saveLocal() {
   }
 }
 
+function rememberCourse() {
+  const { manifest, progress } = state.course;
+  state.recent = manifest.id;
+  progress.mode = state.mode;
+  writeSetting('recent', manifest.id);
+  saveLocal();
+}
+
+function applyAppearance() {
+  document.documentElement.dataset.theme = appearance.theme;
+  api('appearance?theme=' + encodeURIComponent(appearance.theme), 'POST').catch(() => {});
+  readerMessage('appearance', appearance);
+}
+
 async function refreshLibrary() {
   try {
     state.installed = await api('library');
+    state.revision++;
     state.homeError = '';
   } catch (error) {
     state.homeError = error.message;
@@ -109,9 +140,14 @@ function paintHome() {
   brand.append(logo, element('h1', '', '再捞我一下'));
 
   const head = element('header', 'home-heading');
+  const controls = element('div', 'home-controls');
+  const searchButton = button('搜索', () => openSearch(), 'button search-button');
+  searchButton.disabled = !state.installed.length;
+  const display = button('外观', showAppearance);
   const importLink = element('a', 'button', '导入课程');
   importLink.href = '/import';
-  head.append(element('h2', '', '课程库'), importLink);
+  controls.append(searchButton, display, importLink);
+  head.append(element('h2', '', '课程库'), controls);
   const tabbar = element('nav', 'tabs');
   tabbar.setAttribute('aria-label', '课程来源');
   for (const [value, title] of [['local', '已下载'], ['online', '在线课程']]) {
@@ -122,7 +158,9 @@ function paintHome() {
     }
     tabbar.append(tab);
   }
-  main.append(brand, head, tabbar);
+  main.append(brand, head);
+  if (state.tab === 'local') paintContinue(main);
+  main.append(tabbar);
   root.append(main);
 
   if (state.tab === 'local') {
@@ -144,6 +182,67 @@ function paintHome() {
   }
 }
 
+function paintContinue(main) {
+  const recent = state.recent || readSetting('recent', '');
+  const visited = state.installed.map(item => [item, readLocal(item.id)]);
+  const entry = visited.find(([item]) => item.id === recent)
+    || visited.find(([, progress]) => progress.position || progress.lastQuestion);
+  if (!entry) return;
+  const [course, progress] = entry;
+  const hero = element('section', 'continue-card');
+  const copy = element('div');
+  copy.append(element('span', 'continue-label', '继续学习'), element('h2', '', course.title));
+  const section = course.nav?.find(item => item.sectionId === progress.position?.section);
+  if (section) copy.append(element('p', 'muted', section.title));
+  const actions = element('div', 'continue-actions');
+  const quizFirst = progress.mode === 'quiz' && course.quiz?.total > 0;
+  actions.append(button('继续阅读', () => openCourse(course.id, { mode: 'read' }), quizFirst ? 'button' : 'button primary'));
+  if (course.quiz?.total > 0) {
+    actions.append(button(progress.lastQuestion ? '继续刷题' : '开始刷题',
+      () => openCourse(course.id, { mode: 'quiz' }), quizFirst ? 'button primary' : 'button'));
+  }
+  hero.append(copy, actions);
+  main.append(hero);
+}
+
+function showAppearance() {
+  const dialog = element('dialog', 'panel-dialog');
+  const card = element('section', 'settings-panel');
+  const header = element('header', 'dialog-head');
+  header.append(element('h2', '', '阅读外观'), button('完成', () => dialog.close(), 'button primary'));
+  card.append(header);
+  const groups = [
+    ['theme', '配色', { light: '日间', paper: '纸色', dark: '夜间' }],
+    ['size', '字号', { normal: '标准', large: '大字', small: '紧凑' }],
+    ['spacing', '行距', { normal: '标准', wide: '宽松' }],
+  ];
+  for (const [key, label, options] of groups) {
+    const field = element('fieldset', 'setting-field');
+    field.append(element('legend', '', label));
+    for (const [value, title] of Object.entries(options)) {
+      const option = button(title, () => {
+        appearance[key] = value;
+        writeSetting('appearance', appearance);
+        applyAppearance();
+        for (const choice of field.querySelectorAll('button')) {
+          const active = choice.dataset.value === value;
+          choice.classList.toggle('active', active);
+          choice.setAttribute('aria-pressed', String(active));
+        }
+      }, 'button chip');
+      option.dataset.value = value;
+      option.classList.toggle('active', appearance[key] === value);
+      option.setAttribute('aria-pressed', String(appearance[key] === value));
+      field.append(option);
+    }
+    card.append(field);
+  }
+  dialog.append(card);
+  document.body.append(dialog);
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  dialog.showModal();
+}
+
 function paintCards(main, items) {
   const cards = element('div', 'cards');
   for (const item of items) {
@@ -154,7 +253,8 @@ function paintCards(main, items) {
     const card = element('article', 'card');
     const description = element('div');
     description.append(element('h3', '', item.title));
-    if (item.subtitle) description.append(element('p', 'muted', item.subtitle));
+    const subtitle = item.subtitle?.replace(/(^|\s)v\d+(?:\.\d+){1,2}(?=\s|$)/gi, '').trim();
+    if (subtitle) description.append(element('p', 'muted', subtitle));
     const art = element('div', 'card-art');
     const image = element('img');
     image.src = '/brand/subjects/' + (subjectArt.has(item.id) ? item.id : 'default') + '.svg';
@@ -198,19 +298,34 @@ window.zailaoImported = async (manifest, error) => {
   flash(manifest.title + '已导入。');
 };
 
-async function openCourse(id) {
+async function openCourse(id, { mode = 'read', target = null, question = '' } = {}) {
   const serial = ++state.serial;
   try {
     const data = await api('course?id=' + encodeURIComponent(id));
     if (serial !== state.serial) return;
     const progress = readLocal(id);
-    state.course = { ...data, progress, quiz: null };
-    state.mode = 'read';
+    state.course = { ...data, progress, quiz: null, outline: [] };
+    state.openGroups.clear();
+    state.target = target;
+    state.mode = (questionsAvailable(data) && (mode === 'quiz' || question)) ? 'quiz' : 'read';
+    if (question) {
+      let quiz = ZailaoStudy.session(data.questions, progress, progress.session?.settings, 0, question);
+      if (!quiz.list[quiz.index] || ZailaoStudy.id(quiz.list[quiz.index]) !== question) {
+        quiz = ZailaoStudy.session(data.questions, progress, { mode: quiz.config.mode }, 0, question);
+      }
+      state.course.quiz = quiz;
+      ZailaoStudy.persist(progress, state.course.quiz);
+    }
+    rememberCourse();
     dismissNotice();
     paintCourse();
   } catch (error) {
     if (serial === state.serial) flash(error.message);
   }
+}
+
+function questionsAvailable(course) {
+  return course.questions.length > 0;
 }
 
 function closeToc() {
@@ -222,6 +337,11 @@ function closeToc() {
 }
 
 window.zailaoBack = () => {
+  const dialog = document.querySelector('dialog[open]');
+  if (dialog) {
+    dialog.close();
+    return true;
+  }
   if (closeToc()) return true;
   if (!state.course) return false;
   if (state.mode === 'quiz') {
@@ -239,6 +359,7 @@ function switchMode(mode) {
   if (mode === state.mode) return;
   closeToc();
   state.mode = mode;
+  rememberCourse();
   paintCourse();
 }
 
@@ -252,6 +373,8 @@ function paintCourse() {
   const back = button('‹', () => window.zailaoBack(), 'button back');
   back.setAttribute('aria-label', state.mode === 'quiz' ? '返回正文' : '返回课程库');
   bar.append(back, element('h1', '', manifest.title));
+  const tools = element('div', 'course-tools');
+  tools.append(button('搜索', () => openSearch(), 'button tool'));
   if (state.mode === 'read' && manifest.nav?.some(entry => entry.sectionId)) {
     state.tocToggle = button('目录', () => {
       if (closeToc()) return;
@@ -261,8 +384,9 @@ function paintCourse() {
     }, 'button toc-picker');
     state.tocToggle.setAttribute('aria-expanded', 'false');
     state.tocToggle.setAttribute('aria-controls', 'course-toc');
-    bar.append(state.tocToggle);
+    tools.append(state.tocToggle);
   }
+  if (state.mode === 'read') tools.append(button('外观', showAppearance, 'button tool'));
   if (questions.length) {
     const tabs = element('nav', 'course-tabs');
     tabs.setAttribute('aria-label', '复习方式');
@@ -274,8 +398,9 @@ function paintCourse() {
       }
       tabs.append(tab);
     }
-    bar.append(tabs);
+    tools.append(tabs);
   }
+  bar.append(tools);
   main.append(bar);
   root.append(main);
   if (state.mode === 'read') paintReader(main);
@@ -302,34 +427,107 @@ function paintReader(main) {
     const toc = element('nav', 'toc');
     toc.id = 'course-toc';
     toc.setAttribute('aria-label', '章节目录');
-    toc.append(element('h2', '', '目录'));
-    for (const entry of nav) {
-      if (entry.group) {
-        toc.append(element('p', 'toc-group', entry.group));
-      } else if (entry.sectionId) {
-        const link = button(entry.title, () => {
-          readerMessage('goto', entry.sectionId);
-          markSection(entry.sectionId);
-          closeToc();
-        }, '');
-        link.dataset.section = entry.sectionId;
-        toc.append(link);
-      }
-    }
     state.toc = toc;
     state.scrim = scrim;
+    paintOutline();
     workspace.append(scrim, toc);
   }
   main.append(workspace);
+}
+
+function paintOutline() {
+  if (!state.toc) return;
+  const { manifest, outline, progress } = state.course;
+  const toc = state.toc;
+  const previousScroll = toc.scrollTop;
+  toc.replaceChildren(element('h2', '', '目录'));
+  const nav = manifest.nav || [];
+  const known = new Set(nav.filter(entry => entry.sectionId).flatMap(entry => [entry.sectionId, entry.anchor]));
+  const explicit = nav.filter(entry => entry.sectionId);
+  const bySection = new Map();
+  for (const entry of outline) {
+    if (known.has(entry.id)) continue;
+    if (!bySection.has(entry.section)) bySection.set(entry.section, []);
+    bySection.get(entry.section).push(entry);
+  }
+  const active = progress.position?.section || explicit[0]?.sectionId;
+  const parents = new Set(explicit.map(entry => entry.parent).filter(Boolean));
+  const containers = new Map();
+  let group = toc;
+  for (const entry of nav) {
+    if (entry.group) {
+      group = element('section', 'toc-block');
+      group.append(element('h3', 'toc-group', entry.group));
+      toc.append(group);
+      continue;
+    }
+    if (!entry.sectionId) continue;
+    const section = entry.sectionId;
+    const children = bySection.get(section) || [];
+    const explicitParent = containers.get(entry.parent);
+    const row = element('div', 'toc-row');
+    const link = outlineLink(entry.title, { id: section, section });
+    const parent = explicitParent || group;
+    row.append(link);
+    parent.append(row);
+    if (!children.length && !parents.has(section) && !parents.has(entry.anchor)) continue;
+
+    const subtree = element('div', 'toc-children');
+    const defaultOpen = active === section || explicit.some(child => child.sectionId === active
+      && [section, entry.anchor].includes(child.parent));
+    const openKey = 'open:' + section;
+    const closedKey = 'closed:' + section;
+    subtree.hidden = state.openGroups.has(closedKey) || (!defaultOpen && !state.openGroups.has(openKey));
+    const toggle = button(subtree.hidden ? '▸' : '▾', () => {
+      subtree.hidden = !subtree.hidden;
+      state.openGroups.delete(subtree.hidden ? openKey : closedKey);
+      state.openGroups.add(subtree.hidden ? closedKey : openKey);
+      toggle.setAttribute('aria-expanded', String(!subtree.hidden));
+      toggle.textContent = subtree.hidden ? '▸' : '▾';
+    }, 'toc-toggle');
+    toggle.setAttribute('aria-label', entry.title + '的小节');
+    toggle.setAttribute('aria-expanded', String(!subtree.hidden));
+    row.append(toggle);
+    for (const heading of children) {
+      const sub = outlineLink(heading.title, { id: heading.id, section, exact: true });
+      sub.dataset.level = heading.level;
+      subtree.append(sub);
+    }
+    parent.append(subtree);
+    containers.set(section, subtree);
+    if (entry.anchor) containers.set(entry.anchor, subtree);
+  }
+  markSection(active, progress.position?.anchor);
+  toc.scrollTop = previousScroll;
+}
+
+function outlineLink(title, target) {
+  const link = button(title, () => {
+    state.target = target;
+    goToPendingTarget();
+    markSection(target.section, target.id);
+    closeToc();
+  }, 'toc-link');
+  link.dataset.section = target.section;
+  link.dataset.anchor = target.id;
+  return link;
+}
+
+function goToPendingTarget() {
+  if (state.readerReady && state.target) {
+    readerMessage('goto', state.target);
+    state.target = null;
+  }
 }
 
 function readerMessage(type, value) {
   state.frame?.contentWindow?.postMessage({ type, value }, '*');
 }
 
-function markSection(id) {
+function markSection(id, anchor = id) {
   state.toc?.querySelectorAll('[data-section]').forEach(link => {
-    const current = link.dataset.section === id;
+    const current = link.dataset.anchor === anchor;
+    link.classList.toggle('in-section', link.dataset.anchor === id);
     link.classList.toggle('current', current);
     if (current) link.setAttribute('aria-current', 'location');
     else link.removeAttribute('aria-current');
@@ -343,20 +541,31 @@ window.addEventListener('message', event => {
   const nav = (manifest.nav || []).filter(entry => entry.sectionId);
   if (type === 'ready' && !state.readerReady) {
     state.readerReady = true;
-    const attempts = questions.map(question => storedAnswer(progress, question)).filter(Boolean);
+    const attempts = questions.map(question => ZailaoStudy.answer(progress, question)).filter(Boolean);
     const counted = attempts.filter(answer => answer === 'right').length;
     readerMessage('setup', {
       sections: nav.map(entry => ({ id: entry.sectionId, title: entry.title })),
       counts: Object.fromEntries(nav.filter(entry => entry.count != null).map(entry => [entry.anchor, entry.count])),
       total: questions.length,
-      position: progress.position,
+      position: state.target ? null : progress.position,
       mastery: progress.mastery || {},
+      appearance,
       summary: '已做 ' + attempts.length + ' / ' + questions.length + ' · 正确 ' + counted,
     });
     markSection(progress.position?.section || nav[0]?.sectionId);
+    goToPendingTarget();
+  } else if (type === 'outline' && Array.isArray(value)) {
+    state.course.outline = value;
+    paintOutline();
   } else if (type === 'position' && Number.isFinite(value?.y) && Number.isFinite(value?.offset)) {
+    const jumped = value.anchor && value.section && value.section !== progress.position?.section;
+    if (!value.anchor && progress.position?.section === value.section
+        && Math.abs((progress.position?.y ?? Infinity) - value.y) < 2) {
+      value.anchor = progress.position.anchor;
+    }
     progress.position = value;
-    markSection(value.section);
+    if (jumped) paintOutline();
+    else markSection(value.section, value.anchor);
     saveLocal();
   } else if (type === 'section') {
     markSection(value);
@@ -366,191 +575,6 @@ window.addEventListener('message', event => {
   }
 });
 
-function makeQuiz(filter, topic, index = 0) {
-  const { questions, progress } = state.course;
-  const list = questions.filter(q => (!topic || q.topic === topic)
-    && (filter !== 'wrong' || storedAnswer(progress, q) === 'wrong'));
-  return { filter, topic, list, index: Math.max(0, Math.min(list.length - 1, index)), selected: [], revealed: false, status: '' };
-}
-
-function storedAnswer(progress, question) {
-  const key = answerKey(question);
-  return Object.prototype.hasOwnProperty.call(progress.answers || {}, key) ? progress.answers[key] : '';
-}
-
-function answerKey(question) {
-  return 'q:' + (question.id || question.stem || question.stem_zh);
-}
-
-function recordAnswer(question, status) {
-  const { progress, quiz } = state.course;
-  progress.answers = progress.answers || {};
-  progress.answers[answerKey(question)] = status;
-  quiz.status = status;
-  saveLocal();
-}
-
-function paintQuiz(main) {
-  const course = state.course;
-  if (!course.quiz) {
-    const lastIndex = course.questions.findIndex(question => answerKey(question) === course.progress.lastQuestion);
-    course.quiz = makeQuiz('all', '', lastIndex);
-  }
-  const quiz = course.quiz;
-  const panel = element('section', 'quiz');
-  const toolbar = element('div', 'quiz-toolbar');
-  const filters = [
-    ['范围', quiz.filter, [['all', '全部题目'], ['wrong', '错题']], filter => makeQuiz(filter, quiz.topic)],
-    ['主题', quiz.topic, [['', '全部主题'], ...[...new Set(course.questions.map(q => q.topic).filter(Boolean))]
-      .map(topic => [topic, topic])], topic => makeQuiz(quiz.filter, topic)],
-  ];
-  for (const [label, value, options, change] of filters) {
-    const select = element('select');
-    select.setAttribute('aria-label', label);
-    for (const [key, title] of options) {
-      const option = element('option', '', title);
-      option.value = key;
-      select.append(option);
-    }
-    select.value = value;
-    select.addEventListener('change', () => {
-      course.quiz = change(select.value);
-      redrawQuiz(main);
-    });
-    toolbar.append(select);
-  }
-  const done = course.questions.filter(question => storedAnswer(course.progress, question)).length;
-  toolbar.append(element('span', 'progress', '已做 ' + done + ' / ' + course.questions.length));
-  panel.append(toolbar);
-  main.append(panel);
-  const question = quiz.list[quiz.index];
-  if (!question) {
-    empty(panel, quiz.filter === 'wrong' ? '当前范围没有错题' : '当前主题没有题目');
-    return;
-  }
-
-  const article = element('article', 'question');
-  const label = [labels[question.type] || '题目', question.topic].filter(Boolean).join(' · ');
-  article.append(element('p', 'q-type', label));
-  if (question.caseText) article.append(element('p', 'q-case preserve', question.caseText));
-  const stem = question.stem || question.stem_zh || question.stemEn || '';
-  article.append(element('h2', 'q-stem', stem));
-  const english = question.stemEn || question.stem_en;
-  if (english && stem !== english) article.append(element('p', 'q-english preserve', english));
-
-  const choices = question.type === 'truefalse' ? ['正确', '错误'] : (question.options || []);
-  const expected = answerIndices(question, choices.length);
-  if (choices.length) paintOptions(article, main, quiz, question, choices, expected);
-  paintFeedback(article, main, quiz, question, choices, expected);
-  const navigation = element('div', 'q-nav');
-  for (const [label, direction] of [['上一题', -1], ['下一题', 1]]) {
-    if (direction === 1) navigation.append(element('span', 'muted', (quiz.index + 1) + ' / ' + quiz.list.length));
-    const target = quiz.index + direction;
-    const step = button(label, () => {
-      Object.assign(quiz, { index: target, selected: [], revealed: false, status: '' });
-      if (quiz.filter === 'all' && !quiz.topic) {
-        course.progress.lastQuestion = answerKey(quiz.list[target]);
-        saveLocal();
-      }
-      redrawQuiz(main);
-    });
-    step.disabled = target < 0 || target >= quiz.list.length;
-    navigation.append(step);
-  }
-  article.append(navigation);
-  panel.append(article);
-}
-
-function answerIndices(question, length) {
-  if (!length) return [];
-  if (question.type === 'truefalse') {
-    const value = String(question.answerText?.[0] ?? '').toLowerCase().trim();
-    if (['true', '正确', '对', '√'].includes(value)) return [0];
-    if (['false', '错误', '错', '×'].includes(value)) return [1];
-  }
-  const raw = Array.isArray(question.answer) ? question.answer : [question.answer];
-  return [...new Set(raw.filter(index => Number.isInteger(index) && index >= 0 && index < length))];
-}
-
-function optionText(choice) {
-  return typeof choice === 'string' ? choice : (choice?.zh || choice?.en || '');
-}
-
-function paintOptions(article, main, quiz, question, choices, expected) {
-  const options = element('div', 'options');
-  choices.forEach((choice, index) => {
-    const selected = quiz.selected.includes(index);
-    const option = button('', () => {
-      if (question.type !== 'multi') quiz.selected = [index];
-      else if (selected) quiz.selected = quiz.selected.filter(value => value !== index);
-      else quiz.selected.push(index);
-      redrawQuiz(main, true);
-    }, 'option');
-    option.setAttribute('aria-pressed', String(selected));
-    if (selected) option.classList.add('selected');
-    if (quiz.revealed) {
-      option.disabled = true;
-      if (expected.includes(index)) option.classList.add('right');
-      else if (selected && expected.length) option.classList.add('wrong');
-    }
-    const text = optionText(choice);
-    const words = element('span', 'preserve', text);
-    if (choice?.en && choice.en !== text) words.append(element('span', 'q-english', '\n' + choice.en));
-    option.append(element('span', 'option-letter', String.fromCharCode(65 + index)), words);
-    options.append(option);
-  });
-  article.append(options);
-}
-
-function paintFeedback(article, main, quiz, question, choices, expected) {
-  if (!quiz.revealed) {
-    const actions = element('div', 'q-actions');
-    const check = button(choices.length ? '提交答案' : '查看参考答案', () => {
-      quiz.revealed = true;
-      if (expected.length) {
-        const right = quiz.selected.length === expected.length && expected.every(value => quiz.selected.includes(value));
-        recordAnswer(question, right ? 'right' : 'wrong');
-      }
-      redrawQuiz(main, true);
-    }, 'button primary');
-    check.disabled = choices.length > 0 && !quiz.selected.length;
-    actions.append(check);
-    article.append(actions);
-    return;
-  }
-  const feedback = element('div', 'q-feedback');
-  if (quiz.status) {
-    const right = quiz.status === 'right';
-    feedback.append(element('strong', right ? 'correct' : 'incorrect', right ? '回答正确' : '答错了'));
-  }
-  const answers = expected.length
-    ? expected.map(index => String.fromCharCode(65 + index) + '  ' + optionText(choices[index]))
-    : (Array.isArray(question.answerText) ? question.answerText : [question.answerText]).filter(Boolean);
-  if (answers.length) feedback.append(element('p', 'preserve', '参考答案\n' + answers.join('\n')));
-  if (question.explain) feedback.append(element('p', 'preserve', question.explain));
-  if (!answers.length && !question.explain) feedback.append(element('p', 'muted', '这道题没有提供参考答案。'));
-  article.append(feedback);
-  if (!expected.length) {
-    const actions = element('div', 'q-actions');
-    for (const [status, label] of [['right', '已掌握'], ['wrong', '需要复习']]) {
-      const mark = button(label, () => {
-        recordAnswer(question, status);
-        redrawQuiz(main, true);
-      }, quiz.status === status ? 'button primary' : 'button');
-      mark.setAttribute('aria-pressed', String(quiz.status === status));
-      actions.append(mark);
-    }
-    article.append(actions);
-  }
-}
-
-function redrawQuiz(main, retainScroll = false) {
-  const old = main.querySelector('.quiz');
-  const scroll = old.scrollTop;
-  old.remove();
-  paintQuiz(main);
-  if (retainScroll) main.querySelector('.quiz').scrollTop = scroll;
-}
-
+applyAppearance();
 paintHome();
 refreshLibrary();
