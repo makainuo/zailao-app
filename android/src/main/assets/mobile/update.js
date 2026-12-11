@@ -1,5 +1,50 @@
 'use strict';
 
+let homeUpdate;
+let homeUpdatePoll;
+let homeUpdateRequest = 0;
+let refreshUpdateDialog;
+
+window.zailaoPaintUpdateBanner = () => {
+  const banner = document.querySelector('.update-banner');
+  if (!banner) return;
+  banner.hidden = !homeUpdate?.version;
+  if (banner.hidden) return;
+  const ready = homeUpdate.phase === 'ready';
+  const revision = homeUpdate.version + ':' + ready;
+  if (banner.dataset.revision === revision) return;
+  const copy = element('div');
+  copy.append(element('strong', '', '发现新版 v' + homeUpdate.version));
+  if (ready) copy.append(element('p', '', '更新包已下载。'));
+  banner.replaceChildren(copy, button('查看更新', openAppUpdate, 'button primary'));
+  banner.dataset.revision = revision;
+};
+
+function syncUpdateBanner(model) {
+  homeUpdate = model;
+  window.zailaoPaintUpdateBanner();
+}
+
+async function refreshUpdateBanner() {
+  clearTimeout(homeUpdatePoll);
+  const request = ++homeUpdateRequest;
+  try {
+    const model = await api('updates/status');
+    if (request !== homeUpdateRequest) return;
+    syncUpdateBanner(model);
+    if (model.phase === 'checking' || model.phase === 'downloading') {
+      homeUpdatePoll = setTimeout(refreshUpdateBanner, 350);
+    }
+  } catch (_) {
+    // The course library remains available during background checks.
+  }
+}
+
+window.zailaoAppForeground = () => {
+  refreshUpdateBanner();
+  refreshUpdateDialog?.();
+};
+
 function openAppUpdate() {
   if (document.querySelector('dialog[open]')) return;
   const dialog = element('dialog', 'panel-dialog');
@@ -24,6 +69,7 @@ function openAppUpdate() {
 
   function paint(model) {
     if (!dialog.open) return;
+    syncUpdateBanner(model);
     clearTimeout(timer);
     const download = model.phase === 'downloading';
     versions.textContent = '当前版本 v' + model.current + (model.version ? ' · 新版 v' + model.version : '');
@@ -94,8 +140,13 @@ function openAppUpdate() {
   dialog.addEventListener('close', () => {
     clearTimeout(timer);
     dialog.remove();
+    refreshUpdateDialog = undefined;
     window.zailaoUpdateNotice = flash;
+    refreshUpdateBanner();
   }, { once: true });
   dialog.showModal();
+  refreshUpdateDialog = refresh;
   refresh();
 }
+
+refreshUpdateBanner();

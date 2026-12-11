@@ -5,6 +5,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.os.Build;
+import android.os.SystemClock;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -41,6 +42,8 @@ final class AppUpdate {
     private static final Pattern DIGEST = Pattern.compile("sha256:([a-f0-9]{64})");
     private static final long MAX_APK = 96L * 1024 * 1024;
     private static final int MAX_RESPONSE = 4 * 1024 * 1024;
+    private static final long FOREGROUND_RECHECK_MS = 15 * 60 * 1000L;
+    private static final long FAILED_RECHECK_MS = 60 * 1000L;
 
     private final Context context;
     private final File apk;
@@ -49,6 +52,7 @@ final class AppUpdate {
     private String phase = "idle";
     private String error = "";
     private long received;
+    private long nextForegroundCheck;
 
     AppUpdate(Context context) {
         this.context = context;
@@ -67,17 +71,24 @@ final class AppUpdate {
         return data;
     }
 
+    synchronized void checkOnForeground() {
+        if (SystemClock.elapsedRealtime() >= nextForegroundCheck) check();
+    }
+
     synchronized void check() {
         if (phase.equals("checking") || phase.equals("downloading")) return;
+        nextForegroundCheck = SystemClock.elapsedRealtime() + FOREGROUND_RECHECK_MS;
         phase = "checking";
         error = "";
         received = 0;
-        release = null;
         executor.execute(() -> {
             try {
                 checked(newestRelease());
             } catch (IOException | JSONException | RuntimeException failure) {
-                fail("暂时无法检查更新。请确认网络能访问 GitHub 后重试。");
+                synchronized (this) {
+                    nextForegroundCheck = SystemClock.elapsedRealtime() + FAILED_RECHECK_MS;
+                    fail("暂时无法检查更新。请确认网络能访问 GitHub 后重试。");
+                }
             }
         });
     }

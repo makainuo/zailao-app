@@ -68,6 +68,13 @@ public final class MainActivity extends Activity {
         if (state == null || web.restoreState(state) == null) web.loadUrl(APP_URL);
     }
 
+    @Override
+    protected void onStart() {
+        super.onStart();
+        updates.checkOnForeground();
+        web.evaluateJavascript("window.zailaoAppForeground && window.zailaoAppForeground()", null);
+    }
+
     private void setAppearance(String theme) {
         boolean dark = "dark".equals(theme);
         boolean paper = "paper".equals(theme);

@@ -159,10 +159,14 @@ function paintHome() {
     }
     tabbar.append(tab);
   }
-  main.append(brand, head);
+  const updateBanner = element('section', 'update-banner');
+  updateBanner.hidden = true;
+  updateBanner.setAttribute('aria-live', 'polite');
+  main.append(brand, updateBanner, head);
   if (state.tab === 'local') paintContinue(main);
   main.append(tabbar);
   root.append(main);
+  window.zailaoPaintUpdateBanner?.();
 
   if (state.tab === 'local') {
     if (state.homeError) {
