@@ -261,6 +261,13 @@ h2 { font-size: 1.2rem; line-height: 1.4; }
 }
 dialog::backdrop { background: #1d152b79; }
 .settings-panel, .search-panel { padding: 16px; }
+.record-panel, .record-list, .record-edit { display: grid; gap: 12px; }
+.record-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.record-row { display: grid; gap: 6px; border-top: 1px solid var(--line); padding: 10px 0 6px; overflow-wrap: anywhere; }
+.record-row > p { white-space: pre-wrap; }
+.record-quote { margin: 0; padding: 12px; border-left: 3px solid var(--accent); background: var(--accent-soft); overflow-wrap: anywhere; }
+.record-edit textarea { width: 100%; min-width: 0; padding: 9px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
+.selection-actions { position: absolute; z-index: 2; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 13px; box-shadow: 0 9px 26px #23163455; white-space: nowrap; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 13px; }
 .setting-field { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 13px; border: 1px solid var(--line); border-radius: 12px; }
 .setting-field legend { padding-inline: 6px; color: var(--muted); font-size: .86rem; }

@@ -68,6 +68,8 @@ window.ZailaoStudy = (() => {
   function record(progress, question, status) {
     const key = id(question);
     progress.answers[key] = status;
+    progress.answerTimes ??= {};
+    progress.answerTimes[key] = new Date().toISOString();
     if (status === 'wrong') progress.wrong[key] = true;
   }
 

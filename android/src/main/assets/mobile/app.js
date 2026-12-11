@@ -72,6 +72,7 @@ function readLocal(id) {
 
 function saveLocal() {
   try {
+    state.course.progress.updatedAt = new Date().toISOString();
     localStorage.setItem('progress:' + state.course.manifest.id, JSON.stringify(state.course.progress));
   } catch (_) {
     flash('学习进度暂时无法保存。');
@@ -215,7 +216,7 @@ function paintHome() {
   const display = button('外观', showAppearance);
   const importLink = element('a', 'button', '导入课程');
   importLink.href = '/import';
-  controls.append(searchButton, display, importLink);
+  controls.append(searchButton, display, importLink, button('备份', () => openLearningBackup()));
   head.append(element('h2', '', '课程库'), controls);
   const tabbar = element('nav', 'tabs');
   tabbar.setAttribute('aria-label', '课程来源');
@@ -473,7 +474,10 @@ function paintCourse() {
     state.tocToggle.setAttribute('aria-controls', 'course-toc');
     tools.append(state.tocToggle);
   }
-  if (state.mode === 'read') tools.append(button('外观', showAppearance, 'button tool'));
+  if (state.mode === 'read') {
+    tools.append(button('外观', showAppearance, 'button tool'),
+      button('记录', () => openReadingRecords(), 'button tool'));
+  }
   if (questions.length) {
     const tabs = element('nav', 'course-tabs');
     tabs.setAttribute('aria-label', '复习方式');
@@ -636,6 +640,7 @@ window.addEventListener('message', event => {
       total: questions.length,
       position: state.target ? null : progress.position,
       mastery: progress.mastery || {},
+      notes: readingNotes(progress),
       appearance,
       summary: '已做 ' + attempts.length + ' / ' + questions.length + ' · 正确 ' + counted,
     });
@@ -659,6 +664,8 @@ window.addEventListener('message', event => {
   } else if (type === 'mastery' && value && typeof value === 'object') {
     progress.mastery = { ...progress.mastery, ...value };
     saveLocal();
+  } else if (typeof type === 'string' && type.startsWith('record-')) {
+    handleReaderRecord(type, value);
   }
 });
 

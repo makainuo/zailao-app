@@ -11,6 +11,8 @@ import android.provider.Settings;
 import android.view.View;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
+import android.webkit.WebMessage;
+import android.webkit.WebMessagePort;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -21,6 +23,7 @@ import org.json.JSONObject;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -38,6 +41,8 @@ public final class MainActivity extends Activity {
     private static final String APP_URL = "https://" + APP_HOST + "/";
     private static final int PICK_ARCHIVE = 41;
     private static final int ALLOW_APP_INSTALL = 42;
+    private static final int EXPORT_LEARNING = 43;
+    private static final int IMPORT_LEARNING = 44;
     private static final Pattern END_HEAD = Pattern.compile("</head\\s*>", Pattern.CASE_INSENSITIVE);
     private static final Pattern REVIEW_BOARD = Pattern.compile("class=[\"'][^\"']*\\breview-board\\b");
     private static final String APP_POLICY = "default-src 'none'; script-src 'self'; "
@@ -47,6 +52,9 @@ public final class MainActivity extends Activity {
     private static CourseStore store;
     private static AppUpdate updates;
     private WebView web;
+    private WebMessagePort backupPort;
+    private JSONObject pendingBackup;
+    private boolean backupPickerOpen;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -73,6 +81,12 @@ public final class MainActivity extends Activity {
         super.onStart();
         updates.checkOnForeground();
         web.evaluateJavascript("window.zailaoAppForeground && window.zailaoAppForeground()", null);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (backupPort != null) backupPort.close();
+        super.onDestroy();
     }
 
     private void setAppearance(String theme) {
@@ -103,6 +117,10 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == EXPORT_LEARNING || requestCode == IMPORT_LEARNING) {
+            finishBackupPicker(requestCode, resultCode == RESULT_OK && data != null ? data.getData() : null);
+            return;
+        }
         if (requestCode == ALLOW_APP_INSTALL) {
             if (getPackageManager().canRequestPackageInstalls()) installUpdate();
             else updateNotice("允许本应用安装更新后，可以回来继续安装。");
@@ -120,6 +138,100 @@ public final class MainActivity extends Activity {
             } catch (IOException | JSONException | SecurityException error) {
                 sendImportResult("null", error instanceof SecurityException
                         ? "无法读取选中的文件。" : message(error));
+            }
+        });
+    }
+
+    private void connectBackupPort() {
+        if (backupPort != null) backupPort.close();
+        WebMessagePort[] ports = web.createWebMessageChannel();
+        backupPort = ports[0];
+        backupPort.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
+            @Override
+            public void onMessage(WebMessagePort port, WebMessage message) {
+                openBackupPicker(message.getData());
+            }
+        });
+        web.postWebMessage(new WebMessage("zailao-learning@1", new WebMessagePort[]{ports[1]}), Uri.parse(APP_URL));
+    }
+
+    private void openBackupPicker(String command) {
+        if (backupPickerOpen || isDestroyed()) return;
+        try {
+            if (command == null || command.getBytes(StandardCharsets.UTF_8).length > LearningBackup.MAX_BYTES) {
+                throw new IOException("学习记录超过备份大小限制。");
+            }
+            JSONObject request = new JSONObject(command);
+            String action = request.optString("action");
+            Intent intent;
+            int requestCode;
+            switch (action) {
+                case "export":
+                    pendingBackup = request.getJSONObject("backup");
+                    intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    intent.setType("application/zip");
+                    intent.putExtra(Intent.EXTRA_TITLE, "再捞我一下-学习记录.zip");
+                    requestCode = EXPORT_LEARNING;
+                    break;
+                case "import":
+                    intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.setType("*/*");
+                    requestCode = IMPORT_LEARNING;
+                    break;
+                default:
+                    throw new IOException("无法识别备份操作。");
+            }
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            backupPickerOpen = true;
+            startActivityForResult(intent, requestCode);
+        } catch (ActivityNotFoundException | IOException | JSONException failure) {
+            pendingBackup = null;
+            backupPickerOpen = false;
+            sendBackupResponse("error", null, message(failure));
+        }
+    }
+
+    private void finishBackupPicker(int action, Uri file) {
+        JSONObject export = pendingBackup;
+        pendingBackup = null;
+        if (file == null) {
+            backupPickerOpen = false;
+            sendBackupResponse("cancelled", null, "");
+            return;
+        }
+        IMPORTS.execute(() -> {
+            try {
+                if (action == EXPORT_LEARNING) {
+                    if (export == null) throw new IOException("这次导出已中断，请重新导出。");
+                    try (OutputStream output = getContentResolver().openOutputStream(file, "wt")) {
+                        LearningBackup.write(output, export);
+                    }
+                    sendBackupResponse("exported", null, "");
+                } else {
+                    try (InputStream input = getContentResolver().openInputStream(file)) {
+                        sendBackupResponse("preview", LearningBackup.read(input), "");
+                    }
+                }
+            } catch (IOException | JSONException | SecurityException error) {
+                String reason = message(error);
+                if (error instanceof JSONException || reason.startsWith("操作未完成")) {
+                    reason = action == EXPORT_LEARNING ? "无法写入学习记录备份。" : "无法读取学习记录备份。";
+                }
+                sendBackupResponse("error", null, reason);
+            }
+        });
+    }
+
+    private void sendBackupResponse(String result, JSONObject backup, String error) {
+        runOnUiThread(() -> {
+            backupPickerOpen = false;
+            if (isDestroyed() || backupPort == null) return;
+            try {
+                JSONObject response = new JSONObject().put("result", result).put("error", error);
+                if (backup != null) response.put("backup", backup);
+                backupPort.postMessage(new WebMessage(response.toString()));
+            } catch (JSONException | IllegalStateException ignored) {
+                // A pending picker can outlive its WebView; a new page can retry.
             }
         });
     }
@@ -174,6 +286,11 @@ public final class MainActivity extends Activity {
     }
 
     private final class LocalClient extends WebViewClient {
+        @Override
+        public void onPageFinished(WebView view, String url) {
+            if (!isDestroyed() && APP_URL.equals(url)) connectBackupPort();
+        }
+
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri uri = request.getUrl();
@@ -279,7 +396,7 @@ public final class MainActivity extends Activity {
         if (path.matches("/brand/(logo\\.svg|subjects/[a-z]+\\.svg)")) {
             return stream("image/svg+xml", getAssets().open(path.substring(1)), APP_POLICY);
         }
-        if (!path.matches("/(index\\.html|app\\.css|(app|study|quiz|search|content-index|update)\\.js)")) return blocked();
+        if (!path.matches("/(index\\.html|app\\.css|(app|study|quiz|search|content-index|update|records|learning-backup)\\.js)")) return blocked();
         return stream(mime(path), getAssets().open("mobile" + path), APP_POLICY);
     }
 
