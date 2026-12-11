@@ -154,7 +154,7 @@ h2 { font-size: 1.2rem; line-height: 1.4; }
 .brand img { width: 46px; height: 46px; }
 .brand h1 { font-size: 1.27rem; letter-spacing: -.025em; }
 .app-update-entry { margin-left: auto; flex: 0 0 auto; padding-inline: 9px; }
-.update-banner {
+.update-banner, .course-update-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -165,8 +165,11 @@ h2 { font-size: 1.2rem; line-height: 1.4; }
   background: var(--accent-soft);
   color: var(--ink);
 }
-.update-banner .button { flex: 0 0 auto; }
-.update-banner p { margin-top: 2px; font-size: .84rem; color: var(--muted); }
+.update-banner .button, .course-update-row .button { flex: 0 0 auto; }
+.update-banner p, .course-update-row p { margin-top: 2px; font-size: .84rem; color: var(--muted); }
+.course-updates { display: grid; gap: 8px; margin-top: 14px; }
+.course-updates h3 { font-size: .87rem; color: var(--muted); }
+.course-update-row { margin: 0; }
 .update-panel { display: grid; gap: 11px; }
 .update-version, .update-status { font-size: .92rem; }
 .update-panel progress { width: 100%; height: 13px; accent-color: var(--accent); }

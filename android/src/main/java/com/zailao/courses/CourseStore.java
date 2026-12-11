@@ -106,8 +106,11 @@ final class CourseStore {
         }
     }
 
-    JSONObject download(String id) throws IOException, JSONException {
+    JSONObject download(String id, String listedVersion, String localVersion) throws IOException, JSONException {
         JSONObject entry = catalogEntry(id);
+        if (localVersion == null || !entry.getString("version").equals(listedVersion)) {
+            throw new CourseChanged();
+        }
         String url = entry.getString("url");
         String filename = url.substring(url.lastIndexOf('/') + 1);
         if ((!url.equals(RAW + filename) && !url.equals(CDN + filename))
@@ -115,9 +118,11 @@ final class CourseStore {
             throw new IOException("课程下载地址不属于在线课程库。");
         }
         try {
-            return downloadFrom(RAW + filename, id, entry.getString("version"));
+            return downloadFrom(RAW + filename, id, listedVersion, localVersion);
+        } catch (CourseChanged stale) {
+            throw stale;
         } catch (IOException primaryFailed) {
-            return downloadFrom(CDN + filename, id, entry.getString("version"));
+            return downloadFrom(CDN + filename, id, listedVersion, localVersion);
         }
     }
 
@@ -133,11 +138,11 @@ final class CourseStore {
         throw new IOException("在线课程库没有这门课。");
     }
 
-    private JSONObject downloadFrom(String url, String id, String version)
+    private JSONObject downloadFrom(String url, String id, String version, String localVersion)
             throws IOException, JSONException {
         HttpURLConnection connection = connect(url);
         try (InputStream stream = connection.getInputStream()) {
-            return install(stream, id, version);
+            return install(stream, id, version, localVersion);
         } finally {
             connection.disconnect();
         }
@@ -145,10 +150,11 @@ final class CourseStore {
 
     JSONObject importZip(InputStream input) throws IOException, JSONException {
         if (input == null) throw new IOException("无法打开所选文件。");
-        return install(input, null, null);
+        return install(input, null, null, null);
     }
 
-    private JSONObject install(InputStream input, String expectedId, String expectedVersion)
+    private JSONObject install(InputStream input, String expectedId, String expectedVersion,
+                               String localVersion)
             throws IOException, JSONException {
         if (!root.isDirectory() && !root.mkdirs() && !root.isDirectory()) {
             throw new IOException("无法创建课程存储目录。");
@@ -173,18 +179,24 @@ final class CourseStore {
                 throw new IOException("课程正文超过大小限制。");
             }
             questions(packageRoot);
-            activate(packageRoot, id);
+            activate(packageRoot, id, localVersion);
             return manifest;
         } finally {
             erase(staging);
         }
     }
 
-    private synchronized void activate(File incoming, String id) throws IOException {
+    private synchronized void activate(File incoming, String id, String localVersion)
+            throws IOException, JSONException {
         File target = directory(id);
         File previous = new File(root, ".previous-" + id);
         if (previous.exists() && !target.exists() && !previous.renameTo(target)) {
             throw new IOException("无法恢复原课程。");
+        }
+        if (localVersion != null) {
+            File manifest = new File(target, "manifest.json");
+            String installedVersion = manifest.isFile() ? readJson(manifest).optString("version") : "";
+            if (!localVersion.equals(installedVersion)) throw new CourseChanged();
         }
         erase(previous);
         if (target.exists() && !target.renameTo(previous)) throw new IOException("无法更新课程。");
@@ -193,6 +205,12 @@ final class CourseStore {
             throw new IOException("课程写入失败。");
         }
         erase(previous);
+    }
+
+    private static final class CourseChanged extends IOException {
+        CourseChanged() {
+            super("课程版本已变化，请刷新课程库后重试。");
+        }
     }
 
     private File directory(String id) throws IOException {

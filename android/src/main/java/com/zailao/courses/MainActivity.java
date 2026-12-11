@@ -223,7 +223,9 @@ public final class MainActivity extends Activity {
         if (path.startsWith("/api/updates/")) return updateApi(path, request.getMethod());
         String id = request.getUrl().getQueryParameter("id");
         if (path.equals("/api/install") && "POST".equals(request.getMethod())) {
-            return json(200, "OK", store.download(id).toString());
+            Uri requestUrl = request.getUrl();
+            return json(200, "OK", store.download(id, requestUrl.getQueryParameter("version"),
+                    requestUrl.getQueryParameter("from")).toString());
         }
         if (path.equals("/api/appearance") && "POST".equals(request.getMethod())) {
             String theme = request.getUrl().getQueryParameter("theme");

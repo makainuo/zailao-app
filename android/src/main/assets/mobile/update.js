@@ -43,6 +43,7 @@ async function refreshUpdateBanner() {
 window.zailaoAppForeground = () => {
   refreshUpdateBanner();
   refreshUpdateDialog?.();
+  loadCatalog({ automatic: true });
 };
 
 function openAppUpdate() {

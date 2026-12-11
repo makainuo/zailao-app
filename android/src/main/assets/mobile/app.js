@@ -13,6 +13,8 @@ const state = {
 const appearanceDefaults = { theme: 'light', size: 'normal', spacing: 'normal' };
 const appearance = { ...appearanceDefaults, ...readSetting('appearance', {}) };
 let noticeTimer;
+let nextCourseCheck = 0;
+const COURSE_CHECK_INTERVAL = 15 * 60 * 1000;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -99,26 +101,92 @@ async function refreshLibrary() {
     state.homeError = error.message;
   }
   if (!state.course) paintHome();
+  if (!state.homeError) loadCatalog({ automatic: true });
 }
 
 function pageTab(tab) {
   state.tab = tab;
   paintHome();
-  if (tab === 'online' && !state.listing) loadCatalog();
+  if (tab === 'online' && (!state.listing || performance.now() >= nextCourseCheck)) loadCatalog();
 }
 
-async function loadCatalog() {
-  if (state.loading) return;
+async function loadCatalog({ automatic = false, force = false } = {}) {
+  if (state.loading || (automatic && !force
+      && (!state.installed.length || performance.now() < nextCourseCheck))) return;
+  nextCourseCheck = performance.now() + COURSE_CHECK_INTERVAL;
   state.loading = true;
   state.catalogError = '';
-  if (!state.course) paintHome();
+  if (!state.course && state.tab === 'online') paintHome();
   try {
     state.listing = (await api('catalog')).archives;
   } catch (_) {
-    state.catalogError = '暂时无法连接在线课程库。';
+    nextCourseCheck = performance.now() + 60 * 1000;
+    if (!state.listing) state.catalogError = '暂时无法连接在线课程库。';
   } finally {
     state.loading = false;
-    if (!state.course) paintHome();
+    if (!state.course && state.tab === 'online') paintHome();
+    else paintCourseUpdates();
+  }
+}
+
+function isCourseUpdate(local, online) {
+  if (!local || !online) return false;
+  const parse = value => {
+    const match = /^v?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/i.exec(String(value || ''));
+    return match && { parts: match[1].split('.').map(Number), prerelease: match[2]?.split('.') || [] };
+  };
+  const current = parse(local.version);
+  const next = parse(online.version);
+  if (!current || !next) return false;
+  for (let index = 0; index < Math.max(next.parts.length, current.parts.length); index++) {
+    const diff = (next.parts[index] || 0) - (current.parts[index] || 0);
+    if (diff) return diff > 0;
+  }
+  const left = current.prerelease;
+  const right = next.prerelease;
+  if (!left.length || !right.length) return left.length > 0 && !right.length;
+  for (let index = 0; index < Math.min(left.length, right.length); index++) {
+    const a = left[index];
+    const b = right[index];
+    if (a === b) continue;
+    const numericA = /^\d+$/.test(a);
+    const numericB = /^\d+$/.test(b);
+    if (numericA && numericB) {
+      const diff = Number(b) - Number(a);
+      if (!diff) continue;
+      return diff > 0;
+    }
+    if (numericA !== numericB) return numericA;
+    return b > a;
+  }
+  return right.length > left.length;
+}
+
+function paintCourseUpdates() {
+  const panel = root.querySelector('.course-updates');
+  if (!panel) return;
+  const online = new Map((state.listing || []).map(course => [course.id, course]));
+  const updates = state.installed.flatMap(local => {
+    const newer = online.get(local.id);
+    return isCourseUpdate(local, newer) ? [{ local, newer }] : [];
+  });
+  panel.replaceChildren();
+  panel.hidden = !updates.length;
+  if (panel.hidden) return;
+  const heading = element('h3', '', '课程可更新');
+  heading.id = 'course-updates-title';
+  panel.append(heading);
+  for (const {local, newer} of updates) {
+    const row = element('div', 'course-update-row');
+    const description = element('div');
+    const versions = 'v' + local.version + ' → v' + newer.version;
+    description.append(element('strong', '', local.title), element('p', '', versions));
+    const pending = state.pending.has(local.id);
+    const action = button(pending ? '更新中…' : '更新', () => install(newer), 'button primary');
+    action.setAttribute('aria-label', pending ? local.title + '更新中' : '更新' + local.title);
+    action.disabled = pending;
+    row.append(description, action);
+    panel.append(row);
   }
 }
 
@@ -163,10 +231,18 @@ function paintHome() {
   updateBanner.hidden = true;
   updateBanner.setAttribute('aria-live', 'polite');
   main.append(brand, updateBanner, head);
-  if (state.tab === 'local') paintContinue(main);
+  if (state.tab === 'local') {
+    const courseUpdates = element('section', 'course-updates');
+    courseUpdates.hidden = true;
+    courseUpdates.setAttribute('aria-live', 'polite');
+    courseUpdates.setAttribute('aria-labelledby', 'course-updates-title');
+    main.append(courseUpdates);
+    paintContinue(main);
+  }
   main.append(tabbar);
   root.append(main);
   window.zailaoPaintUpdateBanner?.();
+  paintCourseUpdates();
 
   if (state.tab === 'local') {
     if (state.homeError) {
@@ -177,7 +253,7 @@ function paintHome() {
     } else {
       paintCards(main, state.installed);
     }
-  } else if (state.loading) {
+  } else if (state.loading && !state.listing) {
     empty(main, '正在读取在线课程');
   } else if (state.catalogError) {
     empty(main, state.catalogError, '已下载课程仍可离线打开。', button('重试', loadCatalog, 'button primary'));
@@ -253,7 +329,7 @@ function paintCards(main, items) {
   for (const item of items) {
     const installed = state.installed.find(course => course.id === item.id);
     const online = state.tab === 'online';
-    const update = online && installed && installed.version !== item.version;
+    const update = online && isCourseUpdate(installed, item);
     const download = online && (!installed || update);
     const card = element('article', 'card');
     const description = element('div');
@@ -268,9 +344,9 @@ function paintCards(main, items) {
     const actions = element('div', 'card-actions');
     const pending = state.pending.has(item.id);
     const label = pending ? '下载中…' : update ? '更新' : download ? '下载' : '打开';
-    const versions = update ? 'v' + installed.version + ' → v' + item.version : 'v' + (item.version || '1');
+    const versions = update ? 'v' + installed.version + ' → v' + item.version : 'v' + (installed?.version || item.version || '1');
     const count = Number(item.quiz?.total);
-    const open = button(label, () => download ? install(item.id) : openCourse(item.id), 'button primary');
+    const open = button(label, () => download ? install(item) : openCourse(item.id), 'button primary');
     open.disabled = pending;
     actions.append(element('span', 'card-meta', versions + (count > 0 ? ' · ' + count + ' 题' : '')), open);
     card.append(description, art, actions);
@@ -279,16 +355,22 @@ function paintCards(main, items) {
   main.append(cards);
 }
 
-async function install(id) {
+async function install(item) {
+  const { id, version } = item;
   if (state.pending.has(id)) return;
+  const local = state.installed.find(course => course.id === id);
+  if (local && !isCourseUpdate(local, item)) return;
   state.pending.add(id);
   paintHome();
   try {
-    const manifest = await api('install?id=' + encodeURIComponent(id), 'POST');
+    const query = new URLSearchParams({ id, version, from: local?.version || '' });
+    const manifest = await api('install?' + query, 'POST');
     await refreshLibrary();
-    flash(manifest.title + '已下载，可离线使用。');
+    flash(local ? manifest.title + '已更新到 v' + manifest.version + '。' : manifest.title + '已下载，可离线使用。');
   } catch (error) {
     flash(error.message);
+    await refreshLibrary();
+    loadCatalog({ automatic: true, force: true });
   } finally {
     state.pending.delete(id);
     if (!state.course) paintHome();
