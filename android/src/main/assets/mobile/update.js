@@ -49,10 +49,10 @@ window.zailaoAppForeground = () => {
 function openAppUpdate() {
   if (document.querySelector('dialog[open]')) return;
   const dialog = element('dialog', 'panel-dialog');
-  dialog.setAttribute('aria-label', '应用更新');
+  dialog.setAttribute('aria-label', '检查更新');
   const panel = element('section', 'settings-panel update-panel');
   const header = element('header', 'dialog-head');
-  header.append(element('h2', '', '应用更新'), button('关闭', () => dialog.close()));
+  header.append(element('h2', '', '检查更新'), button('关闭', () => dialog.close()));
   const versions = element('p', 'update-version muted');
   const status = element('p', 'update-status', '正在读取版本…');
   status.setAttribute('role', 'status');

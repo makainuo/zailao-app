@@ -12,6 +12,8 @@ const state = {
 };
 const appearanceDefaults = { theme: 'light', size: 'normal', spacing: 'normal' };
 const appearance = { ...appearanceDefaults, ...readSetting('appearance', {}) };
+const wideReader = matchMedia('(min-width: 740px)');
+let wideTocHidden = readSetting('wideTocHidden', false) === true;
 let noticeTimer;
 let nextCourseCheck = 0;
 const COURSE_CHECK_INTERVAL = 15 * 60 * 1000;
@@ -207,7 +209,7 @@ function paintHome() {
   logo.src = '/brand/logo.svg';
   logo.alt = '';
   brand.append(logo, element('h1', '', '再捞我一下'),
-    button('应用更新', () => openAppUpdate(), 'button app-update-entry'));
+    button('检查更新', () => openAppUpdate(), 'button app-update-entry'));
 
   const head = element('header', 'home-heading');
   const controls = element('div', 'home-controls');
@@ -420,9 +422,36 @@ function closeToc() {
   if (!state.toc?.classList.contains('open')) return false;
   state.toc.classList.remove('open');
   state.scrim.hidden = true;
-  state.tocToggle.setAttribute('aria-expanded', 'false');
+  syncTocToggle();
   return true;
 }
+
+function syncTocToggle() {
+  if (!state.toc) return;
+  const wide = wideReader.matches;
+  const expanded = wide ? !wideTocHidden : state.toc.classList.contains('open');
+  state.toc.parentElement.classList.toggle('toc-hidden', wide && !expanded);
+  state.tocToggle.textContent = wide ? (expanded ? '隐藏目录' : '显示目录') : '目录';
+  state.tocToggle.setAttribute('aria-expanded', String(expanded));
+}
+
+function toggleToc() {
+  if (wideReader.matches) {
+    wideTocHidden = !wideTocHidden;
+    writeSetting('wideTocHidden', wideTocHidden);
+    syncTocToggle();
+    return;
+  }
+  if (closeToc()) return;
+  state.toc.classList.add('open');
+  state.scrim.hidden = false;
+  syncTocToggle();
+}
+
+wideReader.addEventListener('change', () => {
+  closeToc();
+  syncTocToggle();
+});
 
 window.zailaoBack = () => {
   const dialog = document.querySelector('dialog[open]');
@@ -464,12 +493,7 @@ function paintCourse() {
   const tools = element('div', 'course-tools');
   tools.append(button('搜索', () => openSearch(), 'button tool'));
   if (state.mode === 'read' && manifest.nav?.some(entry => entry.sectionId)) {
-    state.tocToggle = button('目录', () => {
-      if (closeToc()) return;
-      state.toc.classList.add('open');
-      state.scrim.hidden = false;
-      state.tocToggle.setAttribute('aria-expanded', 'true');
-    }, 'button toc-picker');
+    state.tocToggle = button('目录', toggleToc, 'button toc-picker');
     state.tocToggle.setAttribute('aria-expanded', 'false');
     state.tocToggle.setAttribute('aria-controls', 'course-toc');
     tools.append(state.tocToggle);
@@ -522,6 +546,7 @@ function paintReader(main) {
     state.scrim = scrim;
     paintOutline();
     workspace.append(scrim, toc);
+    syncTocToggle();
   }
   main.append(workspace);
 }

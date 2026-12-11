@@ -103,7 +103,10 @@ h2 { font-size: 1.2rem; line-height: 1.4; }
   .workspace.has-toc { grid-template-columns: minmax(214px, 25%) minmax(0, 1fr); }
   .has-toc .toc { display: block; width: auto; }
   .has-toc .reader, .has-toc .reading-status { grid-column: 2; }
-  .toc-picker, .scrim { display: none; }
+  .scrim { display: none; }
+  .workspace.has-toc.toc-hidden { grid-template-columns: minmax(0, 1fr); }
+  .has-toc.toc-hidden .toc { display: none; }
+  .has-toc.toc-hidden .reader, .has-toc.toc-hidden .reading-status { grid-column: 1; }
 }
 @media (max-width: 350px) {
   .bar { gap: 4px; }
