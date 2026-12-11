@@ -1,10 +1,13 @@
 package com.zailao.courses;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.View;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -34,6 +37,7 @@ public final class MainActivity extends Activity {
     private static final String CONTENT_HOST = "course.zailao.local";
     private static final String APP_URL = "https://" + APP_HOST + "/";
     private static final int PICK_ARCHIVE = 41;
+    private static final int ALLOW_APP_INSTALL = 42;
     private static final Pattern END_HEAD = Pattern.compile("</head\\s*>", Pattern.CASE_INSENSITIVE);
     private static final Pattern REVIEW_BOARD = Pattern.compile("class=[\"'][^\"']*\\breview-board\\b");
     private static final String APP_POLICY = "default-src 'none'; script-src 'self'; "
@@ -41,12 +45,14 @@ public final class MainActivity extends Activity {
             + CONTENT_HOST + "; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
     private static final ExecutorService IMPORTS = Executors.newSingleThreadExecutor();
     private static CourseStore store;
+    private static AppUpdate updates;
     private WebView web;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         if (store == null) store = new CourseStore(getFilesDir());
+        if (updates == null) updates = new AppUpdate(getApplicationContext());
         web = new WebView(this);
         setAppearance(getPreferences(MODE_PRIVATE).getString("theme", "light"));
         WebSettings settings = web.getSettings();
@@ -90,6 +96,11 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == ALLOW_APP_INSTALL) {
+            if (getPackageManager().canRequestPackageInstalls()) installUpdate();
+            else updateNotice("允许本应用安装更新后，可以回来继续安装。");
+            return;
+        }
         if (requestCode != PICK_ARCHIVE) return;
         if (resultCode != RESULT_OK || data == null || data.getData() == null) {
             sendImportResult("null", null);
@@ -124,6 +135,35 @@ public final class MainActivity extends Activity {
         } catch (android.content.ActivityNotFoundException unavailable) {
             sendImportResult("null", "系统文件选择器不可用。");
         }
+    }
+
+    private void installUpdate() {
+        if (isDestroyed()) return;
+        if (!updates.ready()) {
+            updateNotice("更新包已失效，请重新检查和下载。");
+            return;
+        }
+        try {
+            if (!getPackageManager().canRequestPackageInstalls()) {
+                Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.fromParts("package", getPackageName(), null));
+                startActivityForResult(settings, ALLOW_APP_INSTALL);
+                return;
+            }
+            Uri apk = UpdateApkProvider.uri(this);
+            Intent install = new Intent(Intent.ACTION_VIEW);
+            install.setDataAndType(apk, AppUpdate.APK_TYPE);
+            install.setClipData(ClipData.newRawUri("再捞我一下更新包", apk));
+            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(install);
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            updateNotice("系统无法打开安装程序，请检查安装权限。");
+        }
+    }
+
+    private void updateNotice(String message) {
+        web.evaluateJavascript("window.zailaoUpdateNotice && window.zailaoUpdateNotice("
+                + JSONObject.quote(message) + ")", null);
     }
 
     private final class LocalClient extends WebViewClient {
@@ -173,6 +213,7 @@ public final class MainActivity extends Activity {
             }
         }
         if (!trusted) return blocked();
+        if (path.startsWith("/api/updates/")) return updateApi(path, request.getMethod());
         String id = request.getUrl().getQueryParameter("id");
         if (path.equals("/api/install") && "POST".equals(request.getMethod())) {
             return json(200, "OK", store.download(id).toString());
@@ -202,12 +243,34 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private WebResourceResponse updateApi(String path, String method) throws IOException, JSONException {
+        if ("GET".equals(method) && path.equals("/api/updates/status")) {
+            return json(200, "OK", updates.status().toString());
+        }
+        if (!"POST".equals(method)) return blocked();
+        switch (path) {
+            case "/api/updates/check":
+                updates.check();
+                break;
+            case "/api/updates/download":
+                updates.download();
+                break;
+            case "/api/updates/install":
+                if (!updates.ready()) throw new IOException("请先下载更新。");
+                runOnUiThread(this::installUpdate);
+                break;
+            default:
+                return blocked();
+        }
+        return json(200, "OK", updates.status().toString());
+    }
+
     private WebResourceResponse appAsset(String path) throws IOException {
         if ("/".equals(path)) path = "/index.html";
         if (path.matches("/brand/(logo\\.svg|subjects/[a-z]+\\.svg)")) {
             return stream("image/svg+xml", getAssets().open(path.substring(1)), APP_POLICY);
         }
-        if (!path.matches("/(index\\.html|app\\.css|(app|study|quiz|search|content-index)\\.js)")) return blocked();
+        if (!path.matches("/(index\\.html|app\\.css|(app|study|quiz|search|content-index|update)\\.js)")) return blocked();
         return stream(mime(path), getAssets().open("mobile" + path), APP_POLICY);
     }
 

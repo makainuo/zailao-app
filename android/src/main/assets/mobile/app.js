@@ -137,7 +137,8 @@ function paintHome() {
   const logo = element('img');
   logo.src = '/brand/logo.svg';
   logo.alt = '';
-  brand.append(logo, element('h1', '', '再捞我一下'));
+  brand.append(logo, element('h1', '', '再捞我一下'),
+    button('应用更新', () => openAppUpdate(), 'button app-update-entry'));
 
   const head = element('header', 'home-heading');
   const controls = element('div', 'home-controls');
