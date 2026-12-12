@@ -3,6 +3,7 @@ import { state, $, esc, toast, openModal, closeModal, confirmDialog, debounce, f
 import { api } from './api.js';
 import { App } from './app.js';
 import { bindDrawer, openDrawer, askWithSelection, closeDrawer, openChat, mergeDuplicateAiNotes } from './ai.js';
+import { renderNoteMarkdown } from './note-format.js';
 
 let iframe = null;
 let currentId = '';
@@ -10,13 +11,16 @@ let bubble = null;
 let pendingSel = null;
 let bubbleHideTimer = 0;
 let bubbleHeld = false;
+let notePreview = null;
 
 // 鼠标可能在气泡外释放：始终兜底解锁，避免气泡卡住不消失
 document.addEventListener('mouseup', () => {
   if (bubbleHeld) setTimeout(() => { bubbleHeld = false; }, 250);
 }, true);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && bubble) hideBubble();
+  if (e.key !== 'Escape') return;
+  hideNotePreview();
+  if (bubble) hideBubble();
 });
 let enteredAt = 0;
 let lastSection = '';
@@ -182,7 +186,13 @@ export async function render(params, query) {
       },
       onAnnotationClick(noteId) {
         hideBubble();
+        hideNotePreview();
         openNoteView(noteId);
+      },
+      onAnnotationHover(info) {
+        if (!iframe || iframe.contentWindow !== w) return;
+        if (info) showNotePreview(info);
+        else hideNotePreview();
       },
       onSelectionOffset(info) {
         try { api.clientLog('sel-offset', info).catch(() => {}); } catch (_) {}
@@ -643,6 +653,73 @@ function hideBubble() {
 }
 
 /* ---------------------------------------------------------------- 批注编辑 / 查看 */
+function showNotePreview({ id, x, y }) {
+  hideNotePreview();
+  if (bubble || $('#modal-root').firstElementChild) return;
+  const note = state.notes.find((item) => item.id === id);
+  if (!note) return;
+  const isAi = note.kind === 'ai';
+  const reply = isAi && note.ai?.messages?.findLast((m) => m.role === 'assistant')?.content;
+  const contents = [reply, note.note].filter((value) => typeof value === 'string' && value.trim());
+  if (!contents.length) return;
+
+  const preview = document.createElement('div');
+  preview.className = 'note-hover-preview';
+  preview.setAttribute('role', 'tooltip');
+  const heading = document.createElement('div');
+  heading.className = 'note-hover-heading';
+  heading.innerHTML = `<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-${isAi ? 'sparkle' : 'pencil'}"/></svg>
+    ${isAi ? 'AI 问答批注' : '批注'}`;
+  preview.append(heading);
+  for (const text of contents) {
+    const body = document.createElement('div');
+    body.className = 'md note-rich-text note-hover-body';
+    body.innerHTML = renderNoteMarkdown(text);
+    preview.append(body);
+  }
+  // 悬停只供查看，键盘焦点仍留在阅读器。
+  preview.querySelectorAll('a').forEach((link) => { link.tabIndex = -1; });
+  document.body.append(preview);
+  notePreview = preview;
+  const truncated = [...preview.querySelectorAll('.note-hover-body')].filter((body) => body.scrollHeight > body.clientHeight);
+  if (truncated.length) {
+    truncated.forEach((body) => body.classList.add('is-truncated'));
+    const hint = document.createElement('small');
+    hint.textContent = '点击高亮查看完整批注';
+    preview.append(hint);
+  }
+
+  const frame = iframe.getBoundingClientRect();
+  const cursorX = frame.left + x;
+  const cursorY = frame.top + y;
+  const { offsetWidth: width, offsetHeight: height } = preview;
+  const above = cursorY - height - 18;
+  const top = above >= frame.top + 8 ? above : cursorY + 20;
+  preview.style.left = Math.max(8, Math.min(cursorX - 10, window.innerWidth - width - 8)) + 'px';
+  preview.style.top = Math.max(8, Math.min(top, window.innerHeight - height - 8)) + 'px';
+}
+
+function hideNotePreview() {
+  notePreview?.remove();
+  notePreview = null;
+}
+
+const notePreviewMarkup = `<details class="note-editor-preview" open hidden>
+  <summary>预览</summary><div class="md note-rich-text" data-note-preview></div>
+</details>`;
+
+function bindNotePreview(box, input) {
+  const preview = box.querySelector('[data-note-preview]');
+  const update = () => {
+    const source = input.value.trim();
+    preview.parentElement.hidden = !source;
+    preview.innerHTML = renderNoteMarkdown(source);
+  };
+  const scheduleUpdate = debounce(() => { if (input.isConnected) update(); }, 120);
+  input.addEventListener('input', scheduleUpdate);
+  update();
+}
+
 export function cleanNotes(items) {
   return (items || []).map((n) => {
     const { _orphan, _relocated, ...rest } = n;
@@ -672,14 +749,17 @@ function openNoteEditor(sel) {
     `<h3>${existing ? '编辑批注' : '新建批注'}</h3><p class="sub">${esc(sectionTitle || '正文')} · 会一直贴在这段文字上</p>
      <div class="quote">${esc(sel.text)}</div>
      <label class="field"><span>你的批注（可留空，只做标记）</span>
-       <textarea id="note-text" rows="5" placeholder="写点什么：考点、易混、老师原话…">${existing ? esc(existing.note || '') : ''}</textarea></label>
+       <textarea id="note-text" rows="5" placeholder="支持 Markdown 和 LaTeX（$…$）">${existing ? esc(existing.note || '') : ''}</textarea></label>
+     ${notePreviewMarkup}
      <div class="foot"><button class="btn" data-x="cancel">取消</button>
        <button class="btn primary" data-x="save">保存批注</button></div>`,
     {
       onMount(box) {
+        const input = box.querySelector('#note-text');
+        bindNotePreview(box, input);
         box.querySelector('[data-x=cancel]').onclick = closeModal;
         box.querySelector('[data-x=save]').onclick = async () => {
-          const text = box.querySelector('#note-text').value.trim();
+          const text = input.value.trim();
           const now = new Date().toISOString();
           if (existing) {
             existing.note = text;
@@ -716,8 +796,8 @@ export function openNoteView(noteId) {
   const msgs = (note.ai && note.ai.messages) || [];
   const aiHtml = isAi
     ? msgs.map((m) => m.role === 'user'
-        ? `<div class="ai-msg user"><div class="who">你问</div><div class="bubble" style="white-space:pre-wrap">${esc(m.content)}</div></div>`
-        : `<div class="ai-msg assistant"><div class="who">DeepSeek</div><div class="bubble" style="white-space:pre-wrap">${esc(m.content)}</div></div>`).join('')
+        ? `<div class="ai-msg user"><div class="who">你问</div><div class="bubble md note-rich-text">${renderNoteMarkdown(m.content)}</div></div>`
+        : `<div class="ai-msg assistant"><div class="who">DeepSeek</div><div class="bubble md note-rich-text">${renderNoteMarkdown(m.content)}</div></div>`).join('')
     : '';
   openModal(
     `<h3>${isAi ? 'AI 问答批注' : '我的批注'}</h3>
@@ -725,7 +805,8 @@ export function openNoteView(noteId) {
      <div class="quote">${esc(note.quote || '')}</div>
      ${isAi ? `<div style="max-height:300px;overflow:auto;padding-right:4px">${aiHtml}</div>` : ''}
      <label class="field" style="margin-top:12px"><span>${isAi ? '补充我的批注' : '批注内容'}</span>
-       <textarea id="nv-text" rows="4">${esc(note.note || '')}</textarea></label>
+       <textarea id="nv-text" rows="4" placeholder="支持 Markdown 和 LaTeX（$…$）">${esc(note.note || '')}</textarea></label>
+     ${notePreviewMarkup}
      <div class="foot">
        <button class="btn" data-n="close">关闭</button>
        <button class="btn" data-n="goto">定位</button>
@@ -736,6 +817,8 @@ export function openNoteView(noteId) {
     {
       wide: isAi,
       onMount(box) {
+        const input = box.querySelector('#nv-text');
+        bindNotePreview(box, input);
         box.querySelector('[data-n=close]').onclick = closeModal;
         box.querySelector('[data-n=goto]').onclick = () => {
           closeModal();
@@ -746,7 +829,7 @@ export function openNoteView(noteId) {
           await deleteNote(note.id);
         };
         box.querySelector('[data-n=save]').onclick = async () => {
-          note.note = box.querySelector('#nv-text').value.trim();
+          note.note = input.value.trim();
           note.updatedAt = new Date().toISOString();
           closeModal();
           try {
@@ -795,6 +878,7 @@ async function flushProgress(patch) {
 }
 
 export function destroy() {
+  hideNotePreview();
   hideBubble();
   closeDrawer();
   if (currentId) {

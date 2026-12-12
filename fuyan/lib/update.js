@@ -1,6 +1,6 @@
 /**
  * 再捞我一下 · 软件更新检查
- * 远端清单：version.json {version, update, notes, url}
+ * 远端清单：version.json {version, update, notes, url, history}
  * 源：设置里的 manifestUrl，或按 update.repo 自动拼 GitHub raw + jsDelivr 双源
  */
 'use strict';
@@ -67,6 +67,23 @@ function sources(cfg) {
   return list;
 }
 
+function releaseNotes(local, remote, hasUpdate) {
+  const entries = new Map();
+  if (hasUpdate && Array.isArray(remote.history)) {
+    for (const item of remote.history) {
+      const version = item?.version;
+      if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) continue;
+      if (cmpVersion(version, local.version) > 0 && cmpVersion(version, remote.version) < 0) {
+        entries.set(version, typeof item.notes === 'string' ? item.notes : '');
+      }
+    }
+  }
+  if (hasUpdate || remote.notes) {
+    entries.set(remote.version, typeof remote.notes === 'string' ? remote.notes : '');
+  }
+  return [...entries].sort(([a], [b]) => cmpVersion(b, a)).map(([version, notes]) => ({ version, notes }));
+}
+
 async function check() {
   const cfg = await store.getConfig();
   const local = getLocal();
@@ -96,16 +113,18 @@ async function check() {
   }
   const versionNewer = cmpVersion(remote.version, local.version) > 0;
   const lag = Math.max(0, (remote.update || 0) - (local.update || 0));
+  const hasUpdate = versionNewer || lag > 0;
   return {
     ok: true,
     configured: true,
     local,
     remote,
     source: used,
-    hasUpdate: versionNewer || lag > 0,
+    hasUpdate,
+    changes: releaseNotes(local, remote, hasUpdate),
     lag,
     downloadUrl: remote.url || '',
-    message: versionNewer || lag > 0 ? `有新版本 ${remote.version}${lag > 0 ? `（落后 ${lag} 个更新）` : ''}` : '已是最新',
+    message: hasUpdate ? `有新版本 ${remote.version}${lag > 0 ? `（落后 ${lag} 个更新）` : ''}` : '已是最新',
   };
 }
 
