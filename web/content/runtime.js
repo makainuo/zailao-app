@@ -129,6 +129,7 @@
 
   /* -------------------------------------------------------------- 批注高亮 */
   const HL = { note: null, ai: null, active: null };
+  const noteRanges = [];
 
   function ensureHighlights() {
     if (!window.CSS || !CSS.highlights || typeof Highlight === 'undefined') return false;
@@ -142,6 +143,8 @@
   }
 
   function renderNotes() {
+    clearNoteHover();
+    noteRanges.length = 0;
     if (!ensureHighlights()) return;
     HL.note.clear();
     HL.ai.clear();
@@ -167,6 +170,7 @@
       it._orphan = false;
       const r = rangeOf(start, end);
       if (!r) { it._orphan = true; continue; }
+      noteRanges.push({ id: it.id, start, end, range: r });
       if (it.kind === 'ai') HL.ai.add(r);
       else HL.note.add(r);
     }
@@ -406,6 +410,7 @@
   function onSelChange() {
     clearTimeout(state.selTimer);
     const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) clearNoteHover();
     if (!sel || sel.isCollapsed) {
       if (Date.now() > state.suppressUntil) clearSelectionUi();
       return;
@@ -454,20 +459,55 @@
     return true;
   }
 
-  /* 点击已有批注 */
+  /* 点击或悬停在已有批注上 */
   function noteAtPoint(x, y) {
-    let off = null;
-    if (doc.caretRangeFromPoint) {
-      const r = doc.caretRangeFromPoint(x, y);
-      if (r) off = offsetOf(r.startContainer, r.startOffset, 'start');
-    }
-    if (off == null) return '';
-    for (const it of state.notes) {
-      if (it._orphan) continue;
-      const a = it.anchor || {};
-      if (off >= a.start && off <= a.end) return it.id;
+    if (!noteRanges.length) return '';
+    const caret = doc.caretRangeFromPoint?.(x, y);
+    if (!caret) return '';
+    const offset = offsetOf(caret.startContainer, caret.startOffset, 'start');
+    for (const { id, start, end, range } of noteRanges) {
+      if (offset < start || offset > end) continue;
+      for (const rect of range.getClientRects()) {
+        if (x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom) return id;
+      }
     }
     return '';
+  }
+
+  const NOTE_HOVER_DELAY = 500;
+  const NOTE_HOVER_TOLERANCE = 6;
+  let noteHover = null;
+
+  function clearNoteHover() {
+    if (!noteHover) return;
+    clearTimeout(noteHover.timer);
+    if (noteHover.shown) hostCall('onAnnotationHover', null);
+    noteHover = null;
+  }
+
+  function trackNoteHover(e) {
+    const { clientX: x, clientY: y } = e;
+    const id = e.pointerType === 'mouse' && e.buttons === 0 && window.getSelection()?.isCollapsed
+      && !e.target.closest('[data-act],button,a,.mark,input,textarea,select,summary')
+      ? noteAtPoint(x, y) : '';
+    if (id && noteHover?.id === id) {
+      if (noteHover.shown) return;
+      if (Math.hypot(x - noteHover.startX, y - noteHover.startY) <= NOTE_HOVER_TOLERANCE) {
+        noteHover.point = { x, y };
+        return;
+      }
+    }
+    clearNoteHover();
+    if (!id) return;
+    noteHover = {
+      id, startX: x, startY: y, point: { x, y }, shown: false,
+      timer: setTimeout(() => {
+        const point = noteHover.point;
+        if (noteAtPoint(point.x, point.y) !== id) { clearNoteHover(); return; }
+        noteHover.shown = true;
+        hostCall('onAnnotationHover', { id, ...point });
+      }, NOTE_HOVER_DELAY),
+    };
   }
 
   /* -------------------------------------------------------------- 滚动与分区 */
@@ -712,6 +752,14 @@
     applyMastered();
 
     doc.addEventListener('click', onAction, true);
+    doc.addEventListener('pointermove', trackNoteHover, { passive: true });
+    doc.documentElement.addEventListener('pointerleave', clearNoteHover);
+    doc.addEventListener('pointerdown', clearNoteHover, true);
+    doc.addEventListener('pointercancel', clearNoteHover);
+    doc.addEventListener('wheel', clearNoteHover, { passive: true, capture: true });
+    doc.addEventListener('scroll', clearNoteHover, { passive: true, capture: true });
+    doc.addEventListener('keydown', (e) => { if (e.key === 'Escape') clearNoteHover(); });
+    window.addEventListener('blur', clearNoteHover);
 
     doc.addEventListener('mouseup', (e) => {
       if (e.target.closest('[data-act],button,a,.mark')) return;
@@ -789,6 +837,7 @@
     doc.addEventListener('selectionchange', onSelChange);
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', () => {
+      clearNoteHover();
       invalidate();
       scheduleReadingProgress();
     });

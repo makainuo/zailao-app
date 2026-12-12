@@ -9,6 +9,7 @@ import * as settings from './settings.js';
 import { openSearch } from './search.js';
 import { initSidebarResize, restoreSidebarWidth } from './sidebar-resize.js';
 import { subjectArtSvg } from './subject-art.js';
+import { renderNoteMarkdown } from './note-format.js';
 
 const views = { library, reader, quiz, notes, settings };
 let current = null;
@@ -558,6 +559,10 @@ export function openUpdateBox(info = updateInfo) {
   const remote = r.remote || {};
   const local = r.local || {};
   const canOpen = /^https?:\/\//.test(remote.url || '');
+  const changes = (r.changes || []).map(({ version, notes }) => `<section>
+    <h4>v${esc(version)}</h4>
+    <div class="md note-rich-text">${notes ? renderNoteMarkdown(notes) : '暂无更新说明'}</div>
+  </section>`).join('');
   if (r.hasUpdate) shownUpdates.add(updateKey(r));
   const box = openModal(
     `<h3 id="software-update-title">${r.hasUpdate ? '发现软件新版本' : '软件更新'}</h3>
@@ -565,7 +570,7 @@ export function openUpdateBox(info = updateInfo) {
      ${r.platform === 'darwin' ? '<div class="note" style="margin-bottom:12px">macOS 版不支持自动安装：检测到新版本时请手动替换程序包。</div>' : ''}
      ${r.ok ? '' : `<div class="note" style="margin-bottom:12px">${esc(r.message || '检查失败')}</div>`}
      ${r.ok && r.hasUpdate ? `<div class="verdict ok" style="margin:0 0 12px"><b>${esc(r.message)}</b></div>` : ''}
-     ${remote.notes ? `<div class="note"><b>更新内容</b><br>${esc(remote.notes)}</div>` : ''}
+     ${changes ? `<div class="note software-update-notes" aria-label="更新内容">${changes}</div>` : ''}
      <p class="sub" data-u="status" role="status" hidden></p>
      <progress data-u="progress" max="100" style="width:100%" hidden></progress>
      <div class="foot">
