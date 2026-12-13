@@ -1,4 +1,4 @@
-# 再捞我一下 · Windows 0.3.1
+# 再捞我一下 · Windows 0.4.4
 
 > 一个「外壳 + 存档」式的复习软件：软件负责阅读、检索、刷题、批注、问 AI；**存档**承载一门课的内容与题库。
 > 换课 = 换存档，不用改代码。
@@ -10,13 +10,14 @@
 
 | 内容 | 地址 |
 |---|---|
-| 主仓库（优先更新） | https://github.com/makainuo/zailao-app/tree/master/fuyan |
-| 上游（同步 / PR） | https://github.com/Cheakerion/shauti-app/tree/master/fuyan |
-| 软件下载 | [GitHub Releases v0.3.1](https://github.com/makainuo/zailao-app/releases/tag/v0.3.1) |
-| 在线存档清单 | `https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/archives.json` |
-| 更新源 | 仓库 `makainuo/zailao-app` · 分支 `master` · 路径 `fuyan/` |
+| Windows 分支 | https://github.com/makainuo/zailao-app/tree/windows |
+| Android 分支 | https://github.com/makainuo/zailao-app/tree/android |
+| 上游（同步 / PR） | https://github.com/Cheakerion/shauti-app |
+| 软件下载 | [GitHub Releases v0.4.4](https://github.com/makainuo/zailao-app/releases/tag/v0.4.4) |
+| 在线存档清单 | `https://cdn.jsdelivr.net/gh/makainuo/zailao-app@windows/dist/archives.json` |
+| 更新源 | 仓库 `makainuo/zailao-app` · 分支 `windows` · 路径空（分支根） |
 
-> 约定：改动先推 `makainuo/zailao-app`（软件更新、在线存档、存档包下载都走这里）；
+> 约定：Windows 改动先推 `makainuo/zailao-app` 的 `windows` 分支（软件更新、在线存档、存档包下载都走这里）；
 > 需要给上游时再同步到 `Cheakerion/shauti-app`，不再走 fork。
 
 ---
@@ -43,8 +44,8 @@ node server.js --no-open       # 只起服务，自己开浏览器
 node server.js --port 5300     # 指定端口
 ```
 
-> **新安装默认配置**：在线存档清单和软件更新源已预填（`makainuo/zailao-app` · `master` · `fuyan/`），打开首页就能看到作者发布的在线存档；API Key 仍然留空，需要自己填或通过环境变量提供。
-> 已经用旧版本的用户第一次启动 0.3.1 时会自动补上这两个空字段，不会覆盖你已填的自定义地址。
+> **新安装默认配置**：在线存档清单和软件更新源已预填（`makainuo/zailao-app` · `windows` · 分支根），打开首页就能看到作者发布的在线存档；API Key 仍然留空，需要自己填或通过环境变量提供。
+> 旧版本用户第一次启动新版时会自动补上这两个空字段，不会覆盖你已填的自定义地址。
 
 > 不需要 npm install：整个程序零第三方依赖，只用 Node 自带模块。
 > **开箱即用**：完整 Windows 发布包自带便携 Node，解压后双击即可，首次启动也不需要联网下载运行环境。
@@ -110,7 +111,7 @@ node server.js --port 5300     # 指定端口
 ## 三、目录
 
 ```
-fuyan/
+.
 ├─ 启动再捞我一下.vbs            # 桌面图标调用它：无黑框启动
 ├─ 启动再捞我一下.bat            # 排错用：带控制台
 ├─ assets/icon.ico         # 应用图标（tools/make_icon.py 生成）
@@ -174,7 +175,7 @@ http://127.0.0.1:5279/?e2e=quizmodes
 
 ## 七、已知限制（测试版）
 
-1. **不是原生 exe**：现在是本地服务 + Edge 应用窗口。打包成独立 exe（Electron/Tauri）在待办里。
+1. **Windows 外壳**：v0.4.3 起使用内置 WebView2 桌面窗口；本地仍由 Node 服务提供界面，发布包自带运行环境。
 2. **要联网才能问 AI**；DeepSeek 目前没有公开的「联网搜索 API」，所以回答基于模型知识 + 你选中的原文，不是实时网页检索（待办里有方案）。
 3. 批注锚点用「全文文字偏移 + 原文」。存档内容大改后个别批注可能失效，会标成「原文已变，位置失效」，可在批注页删除。
 4. 手机/平板没适配（PC 优先）；分屏窄窗口能用但不算好看。

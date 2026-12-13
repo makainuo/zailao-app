@@ -11,7 +11,7 @@
    "notes": "22 名解 · 10 简答 · 14 病例 · 196 题",
    "size": 130721,
    "updatedAt": "2026-11-14",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/infectious-1.3.0.zip"
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@windows/dist/infectious-1.3.0.zip"
   },
   {
    "id": "digestive",
@@ -22,7 +22,7 @@
    "notes": "46 名解 · 19 简答 · 5 病例 · 63 题",
    "size": 117973,
    "updatedAt": "2026-11-16",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/digestive-2.2.0.zip"
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@windows/dist/digestive-2.2.0.zip"
   },
   {
    "id": "cardiovascular",
@@ -33,7 +33,7 @@
    "notes": "14 英文名解（考 5）· 4 问答（简洁/详细双版切换）· 2 病例 · 40 空预测 + 12 道 X 型 · 268 题",
    "size": 177004,
    "updatedAt": "2026-12-10",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/cardiovascular-4.1.1.zip"
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@windows/dist/cardiovascular-4.1.1.zip"
   },
   {
    "id": "urogenital",
@@ -44,7 +44,7 @@
    "notes": "14 名解（大标题）· 13 简答 · 3 病例（含备选）· 174 题 · 英文词根速记",
    "size": 110663,
    "updatedAt": "2026-12-06",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/urogenital-1.0.6.zip"
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@windows/dist/urogenital-1.0.6.zip"
   }
  ]
 }

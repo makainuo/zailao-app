@@ -154,13 +154,13 @@ def main(argv: list[str] | None = None) -> int:
         "--out",
         type=Path,
         default=fuyan_root / "dist" / f"zailao-v{version}.zip",
-        help="Output ZIP path (default: fuyan/dist/zailao-v<version>.zip)",
+        help="Output ZIP path (default: dist/zailao-v<version>.zip)",
     )
     parser.add_argument(
         "--runtime-dir",
         type=Path,
         default=fuyan_root / "runtime" / "node",
-        help="Directory containing Windows portable node.exe (default: fuyan/runtime/node)",
+        help="Directory containing Windows portable node.exe (default: runtime/node)",
     )
     args = parser.parse_args(argv)
 

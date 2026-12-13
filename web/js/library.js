@@ -141,7 +141,7 @@ function buildAgentPrompt(exam) {
     `   - \`${exam.subject}/manifest.json\`（\`schema: "fuyan/archive@1"\`、\`id: "${exam.subject}"\`、\`title\`、\`subtitle\`、\`version: "1.0.0"\`、\`nav[]\`、\`quiz\` 统计）`,
     `   - \`${exam.subject}/content.html\`（完整无 \`<script>\` 的 HTML 讲义；\`nav[].sectionId\` 对应各章节 \`<section id="...">\`；如需自定义极简正文排版可在 \`<main class="review-board">\` 标注，且适配浅色 \`#F7F8FA\` / 深色 \`#0D0F14\`）`,
     `   - \`${exam.subject}/questions.json\`（可选，\`schema: "fuyan/questions@1"\`，含单选/多选题干、选项、答案、解析与专题标签）`,
-    `3. 格式规范参考仓库文档：https://github.com/makainuo/zailao-app/blob/master/fuyan/docs/存档格式与制作.md`,
+    `3. 格式规范参考仓库文档：https://github.com/makainuo/zailao-app/blob/windows/docs/存档格式与制作.md`,
     `4. 打包要求：ZIP 内中文文件名必须带 UTF-8 标志位（推荐用 Python \`zipfile\` 打包，避免 Windows 解压乱码）。`,
     ``,
     `下面我会提供本课程的课件、重点或题库资料，请据此整理并输出可直接导入的 \`${exam.subject}.zip\`。`,

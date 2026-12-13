@@ -76,7 +76,7 @@ if ($PackageOnly) { Write-Host 'Software package ready; nothing was published.';
 
 Write-Host "== 2/5 生成在线存档清单 ==" -ForegroundColor Cyan
 $env:PYTHONIOENCODING = "utf-8"
-& $portableNode (Join-Path $root "tools\make-catalog.mjs") --base "https://cdn.jsdelivr.net/gh/$Repo@master/fuyan/dist" --out $dist
+& $portableNode (Join-Path $root "tools\make-catalog.mjs") --base "https://cdn.jsdelivr.net/gh/$Repo@windows/dist" --out $dist
 if ($LASTEXITCODE -ne 0) { throw "生成 archives.json 失败" }
 
 if ($DryRun) {
@@ -115,4 +115,4 @@ if ($LASTEXITCODE -ne 0) { Write-Host "  Release 创建失败（可能已存在�
 
 Write-Host "`n完成。把下面两行填进「设置」：" -ForegroundColor Green
 Write-Host ("  软件更新 → GitHub 仓库： " + $Repo)
-Write-Host ("  在线存档库： https://cdn.jsdelivr.net/gh/$Repo@master/fuyan/dist/archives.json")
+Write-Host ("  在线存档库： https://cdn.jsdelivr.net/gh/$Repo@windows/dist/archives.json")

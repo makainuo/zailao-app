@@ -62,10 +62,10 @@ export async function render() {
         </label>
         <div class="row" style="gap:10px">
           <label class="field" style="flex:1"><span>分支</span>
-            <input id="up-branch" type="text" placeholder="master" value="${esc((cfg.update && cfg.update.branch) || 'main')}">
+            <input id="up-branch" type="text" placeholder="windows" value="${esc((cfg.update && cfg.update.branch) || 'windows')}">
           </label>
           <label class="field" style="flex:1"><span>仓库内路径（version.json 所在目录）</span>
-            <input id="up-path" type="text" placeholder="fuyan/" value="${esc((cfg.update && cfg.update.path) || '')}">
+            <input id="up-path" type="text" placeholder="（分支根目录留空）" value="${esc((cfg.update && cfg.update.path) || '')}">
           </label>
         </div>
         <label class="field"><span>或直接填 version.json 地址（优先生效）</span>
@@ -218,7 +218,7 @@ function bindUpdate() {
       await api.saveConfig({
         update: {
           repo: $('#up-repo').value.trim(),
-          branch: $('#up-branch').value.trim() || 'main',
+          branch: $('#up-branch').value.trim() || 'windows',
           path: $('#up-path').value.trim(),
           manifestUrl: $('#up-manifest').value.trim(),
         },
