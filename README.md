@@ -34,6 +34,10 @@ Android Studio 直接打开仓库根目录即可。签名密钥、`local.propert
 - Windows 发布使用 `v*` 标签，在 `windows` 分支维护；
 - `master` 是整理前的兼容分支，保留旧链接与历史，不作为新的开发分支。
 
+## 存档更新与批注
+
+存档更新后旧批注的处理约定见 master 的 [跨版本批注策略](https://github.com/makainuo/zailao-app/blob/master/docs/archive-update-annotation-policy.md)。
+
 ## 与 Windows 版的关系
 
 两个版本共享课程存档格式和内容规范，但应用外壳、构建方式和发布包独立：
