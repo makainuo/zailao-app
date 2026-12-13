@@ -14,6 +14,13 @@
 - `master`：整理前的合并布局，**仅用于兼容旧链接和历史**。旧版 Windows 的更新源、在线存档地址仍指向 `master/fuyan/`，请不要删除或移动这里的内容；
 - 新功能请直接改对应分支，不要继续在 `master` 上混写两个版本。
 
+## 跨版本批注策略
+
+存档更新后旧批注如何处理（keep / detach / quote+context 恢复 / 失效标记 / 验收清单）：
+[`docs/archive-update-annotation-policy.md`](docs/archive-update-annotation-policy.md)
+
+Windows 和 Android 的实现都应对齐这份约定；它也是 Mac 本地版踩坑后的整理。
+
 ## 发布查找
 
 - Windows：<https://github.com/makainuo/zailao-app/releases?q=v>
