@@ -49,13 +49,13 @@
   {
    "id": "hematology",
    "title": "血液系统",
-   "subtitle": "正式重点版 v2.1.0 · 18 名解 · 16 简答 · 5 病例 · 314 题",
-   "version": "2.1.0",
+   "subtitle": "分层精读版 · 199 个术语 · 18 名解 · 16 简答 · 5 病例 · 314 题",
+   "version": "2.2.0",
    "accent": "#A63446",
-   "notes": "纯重点精简+防偷袭A（对齐《重点.txt》）：18 精炼英文名解 · 16 简答（简洁/详细平行双版）· 3 病种 5 病例 · 70 填空 + 15 多选 · 314 题",
-   "size": 198578,
+   "notes": "7 课 46 节分层导读 · 199 项术语与随文查词 · 18 名解拆词 · 16 简答提纲与双版答案 · 5 病例推理 · 原 314 题不变",
+   "size": 243566,
    "updatedAt": "2026-12-14",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/hematology-2.1.0.zip"
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/hematology-2.2.0.zip"
   }
  ]
 }
