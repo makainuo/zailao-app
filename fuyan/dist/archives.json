@@ -1,6 +1,6 @@
 {
  "schema": "fuyan/catalog@1",
- "updatedAt": "2026-12-13",
+ "updatedAt": "2026-12-14",
  "archives": [
   {
    "id": "infectious",
@@ -49,13 +49,13 @@
   {
    "id": "hematology",
    "title": "血液系统",
-   "subtitle": "正式重点版 v2.0.3 · 18 名解 · 16 简答 · 5 病例 · 314 题",
-   "version": "2.0.3",
+   "subtitle": "正式重点版 v2.1.0 · 18 名解 · 16 简答 · 5 病例 · 314 题",
+   "version": "2.1.0",
    "accent": "#A63446",
-   "notes": "纯重点精简+防偷袭A（对齐《重点.txt》）：18 精炼英文名解 · 16 核心双版简答（含精析完整版）· 3 病种 5 病例 · 70 填空 + 15 多选 · 314 题",
-   "size": 184524,
-   "updatedAt": "2026-12-13",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/hematology-2.0.3.zip"
+   "notes": "纯重点精简+防偷袭A（对齐《重点.txt》）：18 精炼英文名解 · 16 简答（简洁/详细平行双版）· 3 病种 5 病例 · 70 填空 + 15 多选 · 314 题",
+   "size": 198578,
+   "updatedAt": "2026-12-14",
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/hematology-2.1.0.zip"
   }
  ]
 }
