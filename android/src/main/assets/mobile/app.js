@@ -89,10 +89,9 @@ function rememberCourse() {
   saveLocal();
 }
 
-function applyAppearance() {
+function applyAppTheme() {
   document.documentElement.dataset.theme = appearance.theme;
   api('appearance?theme=' + encodeURIComponent(appearance.theme), 'POST').catch(() => {});
-  readerMessage('appearance', appearance);
 }
 
 async function refreshLibrary() {
@@ -290,6 +289,7 @@ function paintContinue(main) {
 }
 
 function showAppearance() {
+  let changed = false;
   const dialog = element('dialog', 'panel-dialog');
   const card = element('section', 'settings-panel');
   const header = element('header', 'dialog-head');
@@ -305,9 +305,11 @@ function showAppearance() {
     field.append(element('legend', '', label));
     for (const [value, title] of Object.entries(options)) {
       const option = button(title, () => {
+        if (appearance[key] === value) return;
+        changed = true;
         appearance[key] = value;
         writeSetting('appearance', appearance);
-        applyAppearance();
+        if (key === 'theme') applyAppTheme();
         for (const choice of field.querySelectorAll('button')) {
           const active = choice.dataset.value === value;
           choice.classList.toggle('active', active);
@@ -323,7 +325,12 @@ function showAppearance() {
   }
   dialog.append(card);
   document.body.append(dialog);
-  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    // Updating the inert iframe under a modal can leave WebView unable to
+    // scroll it. Apply all changes together after Done or Android Back.
+    if (changed) readerMessage('appearance', appearance);
+  }, { once: true });
   dialog.showModal();
 }
 
@@ -694,6 +701,6 @@ window.addEventListener('message', event => {
   }
 });
 
-applyAppearance();
+applyAppTheme();
 paintHome();
 refreshLibrary();
