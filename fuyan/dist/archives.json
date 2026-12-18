@@ -1,6 +1,6 @@
 {
  "schema": "fuyan/catalog@1",
- "updatedAt": "2026-12-15",
+ "updatedAt": "2026-12-18",
  "archives": [
   {
    "id": "infectious",
@@ -60,13 +60,13 @@
   {
    "id": "neurology",
    "title": "神经系统",
-   "subtitle": "重点复习 · 6 名解 · 6 简答 · 4 病例 · 17 课 · 136 题",
-   "version": "1.0.0",
+   "subtitle": "零基础考点精讲 · 带我搞懂＋考场版 · 6 名解 · 6 简答 · 5 病例 · 148 题",
+   "version": "2.0.2",
    "accent": "#5356C8",
-   "notes": "17 课 · 48 个选择考点 · 6 名解、6 简答、4 病例双版答案 · 78 单选、42 多选及 16 主观自测",
-   "size": 84195,
-   "updatedAt": "2026-12-15",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/neurology-1.0.0.zip"
+   "notes": "20 课索引 · 8 组基础知识 · 49 个选择题考点精讲 · 6 名解、6 简答、5 病例配讲解与精简考场答案 · 148 道自测",
+   "size": 867421,
+   "updatedAt": "2026-12-18",
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/neurology-2.0.2.zip"
   }
  ]
 }
