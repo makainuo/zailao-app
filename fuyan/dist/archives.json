@@ -61,12 +61,12 @@
    "id": "neurology",
    "title": "神经系统",
    "subtitle": "零基础考点精讲 · 带我搞懂＋考场版 · 6 名解 · 6 简答 · 5 病例 · 162 题",
-   "version": "2.1.0",
+   "version": "2.1.1",
    "accent": "#5356C8",
-   "notes": "20 课 · 31 个单选考点 · 24 个多选与综合考点 · 6 名解、6 简答、5 病例 · 162 道练习。支持按题型、按课次和速查复习，安卓建议先升级至 0.5.1。",
-   "size": 1510602,
+   "notes": "电脑端恢复章节与考点编号、可展开的侧栏目录、章内索引和返回目录。20 课，126 条阅读内容，162 道练习。保留原题号和学习记录。",
+   "size": 1517487,
    "updatedAt": "2026-12-21",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/neurology-2.1.0.zip"
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/neurology-2.1.1.zip"
   }
  ]
 }
