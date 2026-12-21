@@ -1,0 +1,30 @@
+plugins {
+    id "com.android.application" version "8.2.2"
+}
+
+android {
+    namespace "com.zailao.courses"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId project.hasProperty("bridge") ? "com.zailao.courses.nativepreview" : "com.zailao.courses"
+        manifestPlaceholders = [appLabel: project.hasProperty("bridge") ? "再捞·迁移" : "再捞我一下"]
+        minSdk 26
+        targetSdk 34
+        versionCode project.hasProperty("bridge") ? 11 : 17
+        versionName "0.5.1"
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.debug
+            debuggable false
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    }
+dependencies { implementation files(new File(gradle.gradleHomeDir, "lib/plugins/jsoup-1.15.3.jar")) }
