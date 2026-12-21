@@ -1,6 +1,6 @@
 {
  "schema": "fuyan/catalog@1",
- "updatedAt": "2026-12-18",
+ "updatedAt": "2026-12-21",
  "archives": [
   {
    "id": "infectious",
@@ -60,13 +60,13 @@
   {
    "id": "neurology",
    "title": "神经系统",
-   "subtitle": "零基础考点精讲 · 带我搞懂＋考场版 · 6 名解 · 6 简答 · 5 病例 · 148 题",
-   "version": "2.0.2",
+   "subtitle": "零基础考点精讲 · 带我搞懂＋考场版 · 6 名解 · 6 简答 · 5 病例 · 162 题",
+   "version": "2.1.0",
    "accent": "#5356C8",
-   "notes": "20 课索引 · 8 组基础知识 · 49 个选择题考点精讲 · 6 名解、6 简答、5 病例配讲解与精简考场答案 · 148 道自测",
-   "size": 867421,
-   "updatedAt": "2026-12-18",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/neurology-2.0.2.zip"
+   "notes": "20 课 · 31 个单选考点 · 24 个多选与综合考点 · 6 名解、6 简答、5 病例 · 162 道练习。支持按题型、按课次和速查复习，安卓建议先升级至 0.5.1。",
+   "size": 1510602,
+   "updatedAt": "2026-12-21",
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/neurology-2.1.0.zip"
   }
  ]
 }
