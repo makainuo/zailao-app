@@ -17,6 +17,8 @@
 | 在线存档清单 | `https://cdn.jsdelivr.net/gh/makainuo/zailao-app@windows/dist/archives.json` |
 | 更新源 | 仓库 `makainuo/zailao-app` · 分支 `windows` · 路径空（分支根） |
 
+> **桌面界面改版参考**　[Android 0.5.6 桌面适配经验与 Windows 验收清单](docs/ANDROID-TO-DESKTOP.md)
+
 > **存档更新后旧批注怎么处理**：见 master 的 [跨版本批注策略](https://github.com/makainuo/zailao-app/blob/master/docs/archive-update-annotation-policy.md)。
 >
 > 约定：Windows 改动先推 `makainuo/zailao-app` 的 `windows` 分支（软件更新、在线存档、存档包下载都走这里）；
