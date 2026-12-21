@@ -9,6 +9,15 @@ import org.json.*;
 
 /** Color, symbol and section title convey the same role in all three palettes. */
 final class ReadingStyle {
+    static int examColor(MainActivity a){
+        return a.dark?0xffc6b2ff:a.paper?0xff754728:0xff6941bd;
+    }
+    static GradientDrawable answerCard(MainActivity a,boolean memorizing){
+        if(!memorizing)return a.round(a.surface,17);
+        GradientDrawable card=a.round(a.dark?0xff262331:a.paper?0xfffff8eb:0xfff8f6ff,17);
+        card.setStroke(1,(examColor(a)&0xffffff)|0x36000000);
+        return card;
+    }
     static void heading(MainActivity a,LinearLayout parent,String title,int icon,int color,int margin){
         LinearLayout row=a.layout(true);row.addView(a.glyph(icon,color,18));a.gap(row,7);
         row.addView(a.label(title,15,color,true),a.flex());a.place(parent,row,margin);
@@ -18,9 +27,9 @@ final class ReadingStyle {
         int gap=kind.equals("cell")||kind.equals("dd")?6:13;
         boolean key=kind.equals("key"),hint=kind.equals("clue-box"),warn=kind.equals("trap-box"),exam=kind.equals("exam-banner");
         if(key||hint||warn||exam){
-            int accent=key?a.blue:warn?(a.dark?0xffffb783:a.paper?0xff954521:0xffa74b14):hint?a.green:a.dark?0xffc6b2ff:a.paper?0xff684e7f:0xff6840b0;
+            int accent=key?a.blue:warn?(a.dark?0xffffb783:a.paper?0xff954521:0xffa74b14):hint?a.green:examColor(a);
             int fill=key?a.pale:warn?(a.dark?0xff38271e:a.paper?0xfff3dfc8:0xfffff1e5):
-                     hint?(a.dark?0xff163730:a.paper?0xffe4e9d4:0xffe6f7ef):(a.dark?0xff2d2644:a.paper?0xffeae2e5:0xfff1edff);
+                     hint?(a.dark?0xff163730:a.paper?0xffe4e9d4:0xffe6f7ef):(a.dark?0xff2d2644:a.paper?0xfff0dfc8:0xffefe9ff);
             int icon=key?R.drawable.ic_check:hint?R.drawable.ic_bolt:warn?R.drawable.ic_warning:R.drawable.ic_pen;
             int br=text.toString().indexOf('\n');
             String name=key?"核心答案":hint?"考场秒杀":warn?"容易掉坑":"考场标准作答";

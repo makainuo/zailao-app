@@ -33,17 +33,49 @@ final class NativeImport {
     JSONArray groupKeys=new JSONArray(),quiz=new JSONArray();
     String course;
     JSONObject item(String k,String t)throws JSONException{return new JSONObject().put("k",k).put("t",t);}
+    // Older review boards carry the two versions in sibling HTML containers.
+    JSONObject legacyAnswer(Element el,int depth)throws JSONException{
+        Element owner=el.parent();
+        if(owner==null||!owner.is("details")||owner.id().isEmpty()||depth>5)return null;
+        Element teach=null,exam=null;
+        for(Element child:el.children()){
+            if(child.hasClass("ver-teach"))teach=child;
+            if(child.hasClass("ver-exam"))exam=child;
+        }
+        if(teach==null||exam==null)return null;
+        Element text=teach.clone();text.select(".mode-nudge").remove();
+        JSONArray explanation=rows(text,depth+1),answer=new JSONArray();
+        for(Element child:exam.children()){
+            if(child.hasClass("mode-nudge"))continue;
+            if(child.hasClass("table-scroll")&&child.selectFirst("table")!=null){
+                JSONArray table=rows(child,depth+1);
+                for(int j=0;j<table.length();j++)answer.put(table.opt(j));
+            }else if(child.hasClass("exam-banner")){
+                answer.put(item("exam-banner",child.text().replaceFirst("^考场标准作答","考场标准作答\n")));
+            }else if(child.hasClass("spec-grid")&&!child.select("dt").isEmpty()){
+                for(Element part:child.select("dt,dd"))answer.put(item(part.tagName(),part.text()));
+            }else if(!child.text().isEmpty())answer.put(item("p",child.text()));
+        }
+        if(explanation.length()==0||answer.length()==0)return null;
+        return item("switch","").put("id",course+"/"+owner.id()).put("c",explanation).put("exam",answer);
+    }
     JSONArray rows(Element root,int depth)throws JSONException{
         JSONArray list=new JSONArray();
         for(Element el:root.children()){
             String tag=el.tagName();
             if(el.is("summary,button,label,input,script,style,svg,template,noscript"))continue;
+            if(el.hasClass("dual")){
+                JSONObject pair=legacyAnswer(el,depth);
+                if(pair!=null){list.put(pair);continue;}
+            }
             if(el.is("img")){
                 String file=el.attr("src");
                 if(file.startsWith("assets/"))list.put(item("image",el.attr("alt")).put("file",file.substring(7)).put("course",course));
             }else if(el.is("details")&&depth<7){
                 Element title=el.selectFirst("summary");
-                list.put(item("fold",title==null?"查看详情":title.text()).put("c",rows(el,depth+1)));
+                JSONObject fold=item("fold",title==null?"查看详情":title.text()).put("c",rows(el,depth+1));
+                if(!el.id().isEmpty()&&el.selectFirst(".dual .ver-exam")!=null)fold.put("id",course+"/"+el.id());
+                list.put(fold);
             }else if(el.is("table")){
                 for(Element row:el.select("tr")){
                     JSONArray cells=new JSONArray();

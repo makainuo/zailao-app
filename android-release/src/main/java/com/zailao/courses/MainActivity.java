@@ -113,6 +113,7 @@ public class MainActivity extends Activity {
                     learning.initialize(()->{
                         if(isDestroyed())return;
                         display(0);
+                        services.checkCourses();
                         String pending=pref.getString("afterReload",null);
                         if(pending!=null){pref.edit().remove("afterReload").apply();notice(pending);}
                         if(d.optJSONArray("errors").length()>0)notice("未能读取 "+d.optJSONArray("errors")+"，原文件已保留");
@@ -364,6 +365,7 @@ public class MainActivity extends Activity {
     }
     void display(int direction){
         if(morph!=null)morph.stop();
+        services.clearShelf();
         if(!MotionKit.enabled())direction=0;
         if(selection!=null)selection.mode.finish();
         if(tablet!=null&&wantsTablet()&&direction!=0){
@@ -516,7 +518,7 @@ public class MainActivity extends Activity {
         place(body,new HomeSurface.Resume(this,homeSurface,false),homeSurface.wave!=null?43:22);
         LinearLayout choices=layout(true);place(body,choices,18);
         TextView library=label("课程库",20,ink,true);choices.addView(library,flex());
-        TextView online=button("在线课程",false,services::online);choices.addView(online);
+        TextView online=button("在线课程",false,services::online);choices.addView(online);services.bindOnline(online);
         shelf(false);
         LinearLayout add=layout(true);pad(add,2,16);add.addView(glyph(R.drawable.ic_plus,blue,23));gap(add,10);add.addView(label("导入课程",16,blue,false));
         press(add,this::pick);place(body,add,3);mainTabs();
@@ -541,7 +543,11 @@ public class MainActivity extends Activity {
             ImageView sign=TabletHome.symbol(this,id,48);r.addView(sign);gap(r,14);
             LinearLayout t=layout(false);TextView title=line(t,data.optString("title"),18,ink,true,0);
             line(t,practice?"已练 "+finished+" / "+number+" 题":number+" 道练习题  ·  v"+data.optString("version"),13,secondary,false,5);
-            r.addView(t,flex());if(!practice&&number>0)r.addView(label(Math.round(finished*100f/number)+"%",13,secondary,false));
+            r.addView(t,flex());
+            if(!practice){
+                if(number>0)r.addView(label(Math.round(finished*100f/number)+"%",13,secondary,false));
+                services.addUpdateBadge(r,id);
+            }
             gap(r,10);r.addView(glyph(R.drawable.ic_next,secondary,18));div(body);
             if(!practice)cards.put(id,new CourseMorph.Header(r,sign,title));
             press(r,()->{if(practice)go("practice/"+id);else openCourse(id);});
@@ -870,33 +876,16 @@ public class MainActivity extends Activity {
         });
     }
     void dual(LinearLayout box,JSONObject n){
-        String id=n.optString("id");LinearLayout seg=layout(true);
+        String id=n.optString("id");
         MotionKit.Panel panel=new MotionKit.Panel(this);
-        FrameLayout track=new FrameLayout(this);pad(track,4,4);track.setBackground(round(surface,19));
-        View lens=new View(this);lens.setBackground(round(bg,15));lens.setElevation(dp(2));
-        track.addView(lens,new FrameLayout.LayoutParams(1,F));track.addView(seg,F,W);seg.setTranslationZ(dp(3));
-        place(box,track,16);place(box,panel,0);
-        boolean compact=n.optString("t").equals("简洁版"); TextView teach=button(compact?"简洁版":"带我搞懂",false,()->{}),exam=button(compact?"详细版":"考场怎么写",false,()->{});
-        teach.setBackground(null);exam.setBackground(null);
-        seg.addView(teach,flex());seg.addView(exam,flex());
-        Page page=cur;
-        seg.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-            if(r-l==or-ol&&b-t==ob-ot)return;
-            lens.animate().cancel();lens.getLayoutParams().width=teach.getWidth();lens.requestLayout();
-            lens.setTranslationX(page.exam.contains(id)?exam.getLeft():0);
-        });
+        boolean compact="简洁版".equals(n.optString("t"));
+        AnswerSwitch selector=new AnswerSwitch(this,panel,compact);
+        place(box,selector,14);place(box,panel,0);
         Runnable sync=()->{
             boolean fast=cur.exam.contains(id);
-            teach.setSelected(!fast);exam.setSelected(fast);
-            if(seg.isLaidOut()){
-                lens.animate().cancel();
-                lens.animate().translationX(fast?exam.getLeft():0).setDuration(MotionKit.time(this,MotionKit.GLASS))
-                    .setInterpolator(paper?MotionKit.EASE:MotionKit.SETTLE).start();
-                MotionKit.glint(this,lens);
-            }
-            teach.setTextColor(!fast?blue:secondary);exam.setTextColor(fast?blue:secondary);
-            panel.removeAllViews();render(panel,n.optJSONArray(fast?"exam":"c"));
-
+            selector.select(fast);
+            panel.removeAllViews();
+            render(panel,n.optJSONArray(fast?"exam":"c"),fast&&!compact);
             if(n.has("masterKey")){
                 String k="done:"+id;
                 TextView mark=button(marked(k)?"✓ 本问已掌握":"标记本问掌握",false,()->{});
@@ -904,39 +893,52 @@ public class MainActivity extends Activity {
                 place(panel,mark,12);
             }
         };
-        press(teach,()->{if(cur.exam.remove(id))panel.change(true,sync);});press(exam,()->{if(cur.exam.add(id))panel.change(true,sync);});sync.run();
+        selector.bind(0,()->{if(cur.exam.remove(id))panel.change(true,sync);});
+        selector.bind(1,()->{if(cur.exam.add(id))panel.change(true,sync);});
+        sync.run();
     }
-    void render(LinearLayout box,JSONArray nodes){
-        boolean explained=false;
+    void render(LinearLayout box,JSONArray nodes){render(box,nodes,false);}
+    void render(LinearLayout box,JSONArray nodes,boolean memorizing){
+        boolean explained=false,caseHint=false;
         for(int i=0;i<nodes.length();i++){
             JSONObject n=nodes.optJSONObject(i);
             if(i>0&&"key".equals(nodes.optJSONObject(i-1).optString("k"))&&!explained){
                 explained=true;ReadingStyle.heading(this,box,"考点讲解",R.drawable.ic_book,secondary,23);
             }
             if("dt".equals(n.optString("k"))&&i+1<nodes.length()&&"dd".equals(nodes.optJSONObject(i+1).optString("k"))){
-                LinearLayout part=layout(false);part.setBackground(round(surface,17));part.setPadding(dp(14),0,dp(14),dp(13));place(box,part,11);
-                paragraph(part,n);paragraph(part,nodes.optJSONObject(++i));continue;
+                LinearLayout part=layout(false);part.setBackground(ReadingStyle.answerCard(this,memorizing));part.setPadding(dp(14),0,dp(14),dp(13));place(box,part,11);
+                paragraph(part,n,memorizing);paragraph(part,nodes.optJSONObject(++i),memorizing);continue;
             }
             String k=n.optString("k"),s=n.optString("t"),id=n.optString("id");
             switch(k){
-                case "fold":fold(box,s,n.optJSONArray("c"),id.isEmpty()?s:id);break;
+                case "fold":{
+                    JSONArray children=n.optJSONArray("c");
+                    if(!caseHint)for(int j=0;j<children.length();j++){
+                        JSONObject child=children.optJSONObject(j);
+                        if("switch".equals(child.optString("k"))&&!"简洁版".equals(child.optString("t"))){
+                            line(box,"展开小问，可切换「帮我理解」和「考场背诵」",13,secondary,false,21);
+                            caseHint=true;break;
+                        }
+                    }
+                    fold(box,s,children,id.isEmpty()?s:id);break;
+                }
                 case "switch":dual(box,n);break;
                 case "image":picture(box,n);break;
                 case "jump":row(box,s,"",()->navigate(id));break;
                 case "table":ComparisonTable.add(this,box,n);break;
                 case "row":{
-                    LinearLayout cell=layout(false);cell.setBackground(round(surface,16));cell.setPadding(dp(14),dp(1),dp(14),dp(14));
-                    place(box,cell,12);render(cell,n.optJSONArray("c"));break;
+                    LinearLayout cell=layout(false);cell.setBackground(ReadingStyle.answerCard(this,memorizing));cell.setPadding(dp(14),dp(1),dp(14),dp(14));
+                    place(box,cell,12);render(cell,n.optJSONArray("c"),memorizing);break;
                 }
                 case "score":{
                     LinearLayout r=layout(true);r.addView(label(n.optString("number"),17,blue,true),lp(dp(31),W));
                     r.addView(label(s,bodySize,ink,false),flex());place(box,r,13);break;
                 }
-                default:paragraph(box,n);
+                default:paragraph(box,n,memorizing);
             }
         }
     }
-    void paragraph(LinearLayout box,JSONObject n){
+    void paragraph(LinearLayout box,JSONObject n,boolean memorizing){
         String kind=n.optString("k");
         boolean head=kind.matches("h3|h4|dt|checklist-title|b");
         boolean note=kind.matches("caption|sub|hint|prereq-foot|figcaption|paper-band");
@@ -957,7 +959,11 @@ public class MainActivity extends Activity {
                 },start,text.length(),33);
             }
         }
-        TextView t=label(text,size,note?secondary:kind.equals("dt")?blue:ink,head);
+        if(kind.equals("intro")){
+            text=new SpannableStringBuilder(TextUtils.replace(text,new String[]{"「带我搞懂」","「考场怎么写」"},new CharSequence[]{"「帮我理解」","「考场背诵」"}));
+        }
+        int accent=memorizing?ReadingStyle.examColor(this):blue;
+        TextView t=label(text,size,note?secondary:kind.equals("dt")?accent:ink,head);
         t.setLineSpacing(dp(wideLeading?6:2.5f),1f);
         ReadingStyle.paragraph(this,box,n,kind,t,text,tint,links);
     }
@@ -1242,7 +1248,10 @@ public class MainActivity extends Activity {
     void beginOverlay(View anchor,boolean find){
         browsing=false;
         searching=find;origin=anchor;opened=0;closing=false;
-        overlay=new FrameLayout(this);root.addView(overlay,F,F);veil=new View(this);
+        // Transparent elevated docks still receive taps. Keep the entire modal layer
+        // above the dock (7 dp) and below confirmation dialogs (19 dp), even in motion.
+        overlay=new FrameLayout(this);overlay.setTranslationZ(dp(16));overlay.setClickable(true);
+        root.addView(overlay,F,F);veil=new View(this);
         veil.setBackgroundColor(find?bg:0x32213663);veil.setOnClickListener(v->dismiss(null));overlay.addView(veil,F,F);
         pop=new Glass(this,stage,true);pop.radius=find?29:25;pop.setClickable(true);
         overlay.setAlpha(0);

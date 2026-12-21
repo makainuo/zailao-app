@@ -144,6 +144,7 @@ final class TabletHome {
         current.post(()->{if(current==a.scroll)current.scrollTo(0,a.cur.offset);});
     }
     void content(){
+        a.services.clearShelf();
         a.body.removeAllViews();
         if(a.cur.id.equals("marks")){
             a.body.setPadding(d(2),a.upper+d(14),d(2),a.lower+d(24));
@@ -164,7 +165,7 @@ final class TabletHome {
         heading.addView(a.label(practice?"选择题库":"课程库",22,a.ink,true),a.flex());
         if(!practice){
             online=action(R.drawable.ic_cloud,"在线课程",a.services::online);
-            heading.addView(online);a.gap(heading,10);
+            heading.addView(online);a.services.bindOnline((TextView)((LinearLayout)online).getChildAt(2));a.gap(heading,10);
             heading.addView(action(R.drawable.ic_plus,"导入课程",a::pick));
         }
         int n=0;LinearLayout row=null;
@@ -203,7 +204,7 @@ final class TabletHome {
         if(android.os.Build.VERSION.SDK_INT>=28){panel.setOutlineSpotShadowColor(0xff476194);panel.setOutlineAmbientShadowColor(0xff7387b6);}
         LinearLayout head=a.layout(true);a.place(panel,head,0);
         ImageView icon=symbol(a,id,48);head.addView(icon);
-        head.addView(new View(a),a.flex());head.addView(a.glyph(R.drawable.ic_next,a.secondary,18));
+        head.addView(new View(a),a.flex());if(!practice)a.services.addUpdateBadge(head,id);head.addView(a.glyph(R.drawable.ic_next,a.secondary,18));
         TextView name=a.line(panel,data.optString("title"),19,a.ink,true,13);
         name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout status=a.layout(true);a.place(panel,status,8);

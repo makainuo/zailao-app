@@ -29,6 +29,7 @@ final class Services {
     }
     void resume(){
         if(bridge())return;
+        checkCourses();
         updates.checkOnForeground();handler.removeCallbacks(check);handler.postDelayed(check,1200);
     }
     final Runnable check=new Runnable(){public void run(){
@@ -87,41 +88,128 @@ final class Services {
         return 0;
     }
     static int num(String s){try{return Integer.parseInt(s);}catch(Exception e){return 0;}}
+    final Map<String,JSONObject> offers=new HashMap<>();
+    final Map<String,TextView> badges=new HashMap<>();
+    final List<java.util.function.Consumer<JSONArray>> awaiting=new ArrayList<>();
+    TextView onlineLabel;
+    long lastCheck=-1;
+    boolean checkingCourses;
+    String downloading;
+
+    void clearShelf(){badges.clear();onlineLabel=null;}
+    void bindOnline(TextView label){onlineLabel=label;refreshBadges();}
+    void addUpdateBadge(LinearLayout row,String cid){
+        TextView badge=a.label("",13,a.blue,true);badge.setGravity(Gravity.CENTER);
+        badge.setBackground(a.round(a.pale,18));a.pad(badge,10,7);badge.setMinimumHeight(a.dp(36));
+        LinearLayout.LayoutParams p=a.lp(MainActivity.W,MainActivity.W);p.leftMargin=a.dp(7);
+        row.addView(badge,p);badges.put(cid,badge);
+        a.press(badge,()->{
+            JSONObject item=offers.get(cid);
+            if(item!=null)confirmCourse(item,null);
+        });
+        showBadge(cid,badge);
+    }
+    void showBadge(String cid,TextView badge){
+        JSONObject item=offers.get(cid);
+        badge.setVisibility(item==null?View.GONE:View.VISIBLE);
+        if(item==null)return;
+        boolean busy=cid.equals(downloading);
+        badge.setText(busy?"更新中…":"更新 "+item.optString("version"));
+        badge.setContentDescription(item.optString("title")+(busy?"更新中":"，更新至 "+item.optString("version")));
+    }
+    void refreshBadges(){
+        if(onlineLabel!=null)onlineLabel.setText(offers.isEmpty()?"在线课程":"在线课程 · "+offers.size()+" 项更新");
+        for(Map.Entry<String,TextView> e:badges.entrySet())showBadge(e.getKey(),e.getValue());
+    }
+    void checkCourses(){
+        if(bridge()||a.courses==null||a.courses.length()==0||downloading!=null)return;
+        if(lastCheck<0||SystemClock.elapsedRealtime()-lastCheck>=15*60_000L)fetchCourses(null);
+    }
+    // Share an in-flight foreground check with the online sheet. Background failures stay silent.
+    void fetchCourses(java.util.function.Consumer<JSONArray> callback){
+        if(callback!=null)awaiting.add(callback);
+        if(checkingCourses)return;
+        checkingCourses=true;
+        io.execute(()->{
+            try{
+                JSONArray list=a.store.onlineCatalog().getJSONArray("archives");
+                ui(()->catalogReady(list));
+            }catch(Exception e){ui(()->catalogReady(null));}
+        });
+    }
+    void catalogReady(JSONArray list){
+        checkingCourses=false;
+        if(list!=null){
+            lastCheck=SystemClock.elapsedRealtime();
+            offers.clear();
+            for(int i=0;i<list.length();i++){
+                JSONObject item=list.optJSONObject(i);if(item==null)continue;
+                String cid="course:"+item.optString("id");
+                JSONObject local=a.courses.optJSONObject(cid);
+                if(local!=null&&compare(item.optString("version"),local.optString("version"))>0)offers.put(cid,item);
+            }
+            refreshBadges();
+        }
+        List<java.util.function.Consumer<JSONArray>> callbacks=new ArrayList<>(awaiting);
+        awaiting.clear();
+        for(java.util.function.Consumer<JSONArray> callback:callbacks)callback.accept(list);
+    }
     void online(){
-        if(a.overlay!=null)return;
+        if(a.overlay!=null||a.prompt!=null)return;
         View anchor=a.tablet!=null&&a.tablet.online!=null?a.tablet.online:a.top.getChildAt(0);
         ScrollView scroller=a.sheet(anchor,"在线课程");
         LinearLayout box=(LinearLayout)scroller.getChildAt(0);a.pad(box,9,0);
         TextView status=a.line(box,"正在读取课程库…",14,a.secondary,false,12);
         a.present();
-        io.execute(()->{
-            try{
-                JSONArray data=a.store.onlineCatalog().getJSONArray("archives");
-                ui(()->{
-                    if(!scroller.isAttachedToWindow())return;
-                    status.setText(data.length()+" 门课程  ·  选择课程下载到本机");
-                    for(int i=0;i<data.length();i++){
-                        JSONObject item=data.optJSONObject(i);if(item==null)continue;
-                        String id=item.optString("id"),version=item.optString("version");
-                        JSONObject local=a.courses.optJSONObject("course:"+id);
-                        String installed=local==null?"":local.optString("version");
-                        boolean enable=local==null||compare(version,installed)>0;
-                        String label=local==null?"下载":enable?"更新":compare(installed,version)>0?"本机 "+installed:"已安装";
-                        LinearLayout line=a.row(box,item.optString("title")+"   "+version+"    "+label,"",()->{
-                            if(!enable){a.dismiss(()->a.go("course:"+id));return;}
-                            new GlassPrompt.Builder(a).setTitle(label+item.optString("title")).setMessage(item.optString("notes",item.optString("subtitle"))+"\n\n"+(local==null?"下载后可离线阅读。":"更新正文并保留学习记录。"))
-                              .setNegativeButton("取消",null).setPositiveButton(label,(dialog,which)->{
-                                status.setText("正在下载并校验…");box.setEnabled(false);
-                                io.execute(()->{try{
-                                    a.store.download(id,version,installed);
-                                    ui(()->{a.reload("课程已保存");});
-                                }catch(Exception e){ui(()->{box.setEnabled(true);status.setText("下载失败，请重试。"+e.getMessage());});}});
-                              }).show();
+        fetchCourses(data->{
+            if(!scroller.isAttachedToWindow()||a.closing)return;
+            if(data==null){
+                status.setText("无法连接课程库。已下载课程仍可离线使用。");
+                a.place(box,a.button("重试",false,()->a.dismiss(this::online)),20);return;
+            }
+            status.setText(data.length()+" 门课程  ·  "+(offers.isEmpty()?"选择课程下载到本机":offers.size()+" 门可更新"));
+            for(int i=0;i<data.length();i++){
+                JSONObject item=data.optJSONObject(i);if(item==null)continue;
+                String cid="course:"+item.optString("id"),version=item.optString("version");
+                JSONObject local=a.courses.optJSONObject(cid);
+                String installed=local==null?"":local.optString("version");
+                boolean enable=local==null||compare(version,installed)>0;
+                String label=local==null?"下载":enable?"更新":compare(installed,version)>0?"本机 "+installed:"已安装";
+                a.row(box,item.optString("title")+"   "+version+"    "+label,"",()->{
+                    if(a.closing||a.prompt!=null)return;
+                    if(!enable){a.dismiss(()->a.go(cid));return;}
+                    confirmCourse(item,status);
+                });
+            }
+        });
+    }
+    void confirmCourse(JSONObject item,TextView status){
+        if(downloading!=null){a.notice("正在下载课程，请稍候");return;}
+        if(a.prompt!=null)return;
+        String id=item.optString("id"),cid="course:"+id,version=item.optString("version");
+        JSONObject local=a.courses.optJSONObject(cid);
+        String installed=local==null?"":local.optString("version");
+        String label=local==null?"下载":"更新";
+        String detail=local==null?"下载后可离线阅读。":"v"+installed+" → v"+version+"，保留学习记录。";
+        new GlassPrompt.Builder(a).setTitle(label+item.optString("title"))
+            .setMessage(item.optString("notes",item.optString("subtitle"))+"\n\n"+detail)
+            .setNegativeButton("取消",null).setPositiveButton(label,(dialog,which)->{
+                if(downloading!=null)return;
+                downloading=cid;refreshBadges();
+                if(status!=null)status.setText("正在下载并校验…");
+                io.execute(()->{
+                    try{
+                        a.store.download(id,version,installed);
+                        ui(()->a.reload("课程已保存"));
+                    }catch(Exception e){
+                        ui(()->{
+                            downloading=null;refreshBadges();
+                            String reason="下载失败，请重试。"+(e.getMessage()==null?"":e.getMessage());
+                            if(status!=null&&status.isAttachedToWindow())status.setText(reason);else a.notice(reason);
                         });
                     }
                 });
-            }catch(Exception e){ui(()->{status.setText("无法连接课程库。已下载课程仍可离线使用。");a.place(box,a.button("重试",false,()->a.dismiss(this::online)),20);});}
-        });
+            }).show();
     }
     void backup(){
         new GlassPrompt.Builder(a).setTitle("学习记录备份").setMessage("保存阅读位置、书签、掌握标记、批注、错题与做题进度。备份不含课程正文。")
