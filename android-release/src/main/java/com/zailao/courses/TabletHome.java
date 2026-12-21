@@ -24,6 +24,14 @@ final class TabletHome {
     TabletHome(MainActivity owner){a=owner;manual=a.pref.getInt("tabletSidebar",-1);}
     int d(float x){return a.dp(x);}
     int width(){return a.root.getWidth()-a.left-a.right;}
+    static int expandedWidth(MainActivity a,int width){
+        return Math.min(a.dp(252),Math.max(a.dp(208),Math.round(width*.202f)));
+    }
+    static FrameLayout.LayoutParams sidebarBounds(MainActivity a,int width){
+        FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(width,F);
+        p.leftMargin=a.left+a.dp(16);p.topMargin=a.upper+a.dp(14);p.bottomMargin=a.lower+a.dp(16);
+        return p;
+    }
     static int accent(String id){
         switch(id){
             case "course:cardiovascular":return 0xffe14c5d;
@@ -59,12 +67,10 @@ final class TabletHome {
         if(w<=0)return;
         boolean narrow=w<d(790)||manual==1||manual==-1&&w<d(930);
         boolean rebuild=highlight==null||compact!=narrow;
-        compact=narrow;side=compact?d(76):Math.min(d(252),Math.max(d(208),Math.round(w*.202f)));
+        compact=narrow;side=compact?d(76):expandedWidth(a,w);
         int available=w-side-d(65);
         int count=available>=d(770)?3:2;
-        FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(side,F);
-        p.leftMargin=a.left+d(16);p.topMargin=a.upper+d(14);p.bottomMargin=a.lower+d(16);
-        a.nav.setLayoutParams(p);
+        a.nav.setLayoutParams(sidebarBounds(a,side));
         FrameLayout.LayoutParams more=(FrameLayout.LayoutParams)a.tools.getLayoutParams();
         more.topMargin=a.upper+d(28);more.rightMargin=a.right+d(36);a.tools.setLayoutParams(more);
         FrameLayout.LayoutParams sp=(FrameLayout.LayoutParams)a.scroll.getLayoutParams();

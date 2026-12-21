@@ -221,29 +221,104 @@ public class MainActivity extends Activity {
     ScrollView rail;
     ImageView tocButton;
     boolean railHidden;
+    android.animation.ValueAnimator railMotion;
+    float railOpen=1f;
+    void stopRailMotion(){
+        if(railMotion!=null){railMotion.cancel();railMotion=null;}
+        railOpen=railHidden?0f:1f;
+    }
+    // Keep the first visible line in place, even in nested answer cards and table rows.
+    static final class ReadingLine implements ViewTreeObserver.OnPreDrawListener {
+        final ScrollView reader;
+        final android.animation.ValueAnimator motion;
+        TextView text;
+        int offset,screenY;
+        ReadingLine(ScrollView reader,android.animation.ValueAnimator motion,int inset){
+            this.reader=reader;this.motion=motion;
+            if(reader.getScrollY()>0&&find(reader.getChildAt(0),reader.getScrollY()+inset))
+                reader.getViewTreeObserver().addOnPreDrawListener(this);
+        }
+        boolean find(View v,int y){
+            if(v.getVisibility()!=View.VISIBLE||v.getBottom()<=y)return false;
+            y-=v.getTop();
+            if(v instanceof TextView){
+                TextView t=(TextView)v;
+                Layout lines=t.getLayout();
+                if(lines==null||lines.getLineCount()==0)return false;
+                text=t;
+                offset=lines.getLineStart(lines.getLineForVertical(Math.max(0,y-t.getTotalPaddingTop())));
+                screenY=position()-reader.getScrollY();
+                return true;
+            }
+            if(v instanceof ViewGroup){
+                ViewGroup children=(ViewGroup)v;
+                for(int i=0;i<children.getChildCount();i++)if(find(children.getChildAt(i),y))return true;
+            }
+            return false;
+        }
+        int position(){
+            Layout lines=text.getLayout();
+            int top=text.getTotalPaddingTop()+lines.getLineTop(lines.getLineForOffset(offset));
+            for(View v=text;v!=reader;v=(View)v.getParent())top+=v.getTop();
+            return top;
+        }
+        void remove(){
+            if(reader.getViewTreeObserver().isAlive())reader.getViewTreeObserver().removeOnPreDrawListener(this);
+        }
+        @Override public boolean onPreDraw(){
+            if(reader.isAttachedToWindow()&&text.isAttachedToWindow()&&text.getLayout()!=null)
+                reader.scrollTo(0,position()-screenY);
+            if(!motion.isRunning()||!reader.isAttachedToWindow())remove();
+            return true;
+        }
+    }
+    void toggleRail(){
+        if(selection!=null)selection.mode.finish();
+        float from=railOpen;
+        railHidden=!railHidden;
+        stopRailMotion();
+        float to=railOpen;
+        if(from==to){insets();return;}
+        android.animation.ValueAnimator motion=android.animation.ValueAnimator.ofFloat(from,to);
+        railMotion=motion;
+        motion.setDuration(MotionKit.time(this,MotionKit.GLASS));
+        motion.setInterpolator(MotionKit.EASE);
+        ReadingLine line=new ReadingLine(scroll,motion,upper+dp(70));
+        motion.addUpdateListener(anim->{
+            railOpen=(float)anim.getAnimatedValue();
+            insets();
+        });
+        motion.addListener(new android.animation.AnimatorListenerAdapter(){
+            @Override public void onAnimationCancel(android.animation.Animator anim){line.remove();}
+            @Override public void onAnimationEnd(android.animation.Animator anim){
+                if(railMotion==anim)railMotion=null;
+            }
+        });
+        motion.start();
+    }
     int gutter(){return Math.max(0,(root.getWidth()-left-right-dp(690))/2);}
     void createRail(){
         JSONObject block=blocks.optJSONObject(cur.id);
         String group=block.optString("group");JSONArray ids=groups.optJSONObject(group).optJSONArray("ids");
         rail=new ScrollView(this);rail.setVerticalScrollBarEnabled(false);
-        rail.setBackground(round((surface&0xffffff)|0xb5000000,24));rail.setClipToOutline(true);
-        LinearLayout list=layout(false);pad(list,9,12);rail.addView(list,F,W);
+        rail.setBackground(round((surface&0xffffff)|0xb5000000,30));rail.setClipToOutline(true);
+        LinearLayout list=layout(false);pad(list,13,15);rail.addView(list,F,W);
         TextView title=line(list,groupName(group),19,ink,true,0);pad(title,12,9);
         TextView sub=line(list,courseName(block.optString("course"))+"  ·  "+ids.length()+" 项",13,secondary,false,0);
         sub.setPadding(dp(12),0,dp(12),dp(12));
         for(int i=0;i<ids.length();i++){
             String key=ids.optString(i);boolean here=cur.id.equals(key);
-            LinearLayout row=layout(true);pad(row,10,13);row.setMinimumHeight(dp(51));
+            LinearLayout row=layout(true);pad(row,10,10);row.setMinimumHeight(dp(48));
             row.addView(label(String.format(Locale.US,"%02d",i+1),13,here?blue:secondary,true),lp(dp(30),W));
             TextView text=label(title(key),15,here?blue:ink,here);text.setMaxLines(3);text.setEllipsize(TextUtils.TruncateAt.END);
-            row.addView(text,flex());place(list,row,3);
+            row.addView(text,flex());place(list,row,6);
             if(here){
                 row.setBackground(round(pale,16));row.setSelected(true);
                 ScrollView active=rail;row.post(()->{if(active==rail)active.scrollTo(0,Math.max(0,row.getTop()-active.getHeight()/3));});
                 press(row,()->scroll.smoothScrollTo(0,0));
             }else press(row,()->replaceBlock(key));
         }
-        stage.addView(rail,new FrameLayout.LayoutParams(dp(260),F));
+        stage.addView(rail,TabletHome.sidebarBounds(this,TabletHome.expandedWidth(this,root.getWidth()-left-right)));
     }
     TabletHome tablet;
     boolean wantsTablet(){
@@ -260,19 +335,29 @@ public class MainActivity extends Activity {
             root.removeCallbacks(adaptWindow);root.post(adaptWindow);return;
         }
         if(tablet!=null){tablet.layout();return;}
-        boolean split=wideReader()&&!railHidden;
-        int unit=split?Math.min(dp(370),Math.max(dp(246),Math.round(usable*.267f))):0;
-        int extra=blocks.has(cur.id)||wideIndex?Math.min(dp(16),Math.max(0,(usable-dp(760))/38)):Math.max(0,(usable-unit-dp(690))/2);
+        boolean wide=wideReader();
+        if(!wide&&railMotion!=null)stopRailMotion();
+        boolean split=wide&&!railHidden;
+        int side=TabletHome.expandedWidth(this,usable);
+        int span=side+dp(23);
+        int unit=wide?Math.round(span*railOpen):0;
+        int extra=blocks.has(cur.id)||wideIndex?Math.min(dp(16),Math.max(0,(usable-dp(760))/38)):Math.max(0,(usable-dp(690))/2);
         int start=left+extra,end=right+extra,contentStart=start+unit;
+        if(wide)contentStart-=Math.round(extra*railOpen);
         if(split&&rail==null)createRail();
         if(rail!=null){
-            rail.setVisibility(split?View.VISIBLE:View.GONE);
-            if(split){
-                FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(unit-dp(16),F);
-                p.leftMargin=start+dp(14);p.topMargin=upper+dp(66);p.bottomMargin=lower+dp(15);
-                rail.setLayoutParams(p);
+            rail.setVisibility(wide&&railOpen>0?View.VISIBLE:View.GONE);
+            if(wide){
+                FrameLayout.LayoutParams p=TabletHome.sidebarBounds(this,side);
+                FrameLayout.LayoutParams old=(FrameLayout.LayoutParams)rail.getLayoutParams();
+                if(old.width!=p.width||old.leftMargin!=p.leftMargin||old.topMargin!=p.topMargin||old.bottomMargin!=p.bottomMargin)
+                    rail.setLayoutParams(p);
+                rail.setTranslationX(unit-span);
+                rail.setAlpha(Math.min(1f,railOpen*1.7f));
             }
         }
+        FrameLayout.LayoutParams head=(FrameLayout.LayoutParams)tools.getLayoutParams();
+        if(head.leftMargin!=unit){head.leftMargin=unit;tools.setLayoutParams(head);}
         if(tocButton!=null){
             tocButton.setContentDescription(wideReader()?(split?"收起目录":"展开目录"):"本节目录");
             tocButton.setColorFilter(split?blue:ink);
@@ -364,6 +449,7 @@ public class MainActivity extends Activity {
         return blocks.has(first)&&blocks.has(second)&&blocks.optJSONObject(first).optString("group").equals(blocks.optJSONObject(second).optString("group"));
     }
     void display(int direction){
+        stopRailMotion();
         if(morph!=null)morph.stop();
         services.clearShelf();
         if(!MotionKit.enabled())direction=0;
@@ -810,7 +896,7 @@ public class MainActivity extends Activity {
         prev.setEnabled(at>0);if(at==0)prev.setAlpha(.25f);bar.addView(prev);
         ImageView toc=tool(R.drawable.ic_list,"本节目录",()->{});
         tocButton=toc;press(toc,()->{
-            if(wideReader()){railHidden=!railHidden;insets();}
+            if(wideReader())toggleRail();
             else directory(toc,group,at);
         });bar.addView(toc);
         gap(bar,6);
