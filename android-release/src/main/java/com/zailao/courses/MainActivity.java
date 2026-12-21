@@ -615,12 +615,16 @@ public class MainActivity extends Activity {
                 super.onMeasure(MeasureSpec.makeMeasureSpec(Math.max(getMinimumWidth(),size),MeasureSpec.EXACTLY),height);
             }
         };track.setBackground(round(paper?surface:dark?0xff273043:0xffe9eff9,24));pad(track,4,4);
-        View thumb=new View(this);thumb.setBackground(round(bg,22));thumb.setElevation(dp(2));
+        // Keep selection shapes flat. Elevation casts an asymmetric shadow at screen edges.
+        View thumb=new View(this);
+        GradientDrawable selectedTab=round(paper?0xfffcf8ee:dark?0xff1a1f2c:bg,22);
+        selectedTab.setStroke(1,dark?0x4095c4ff:0xc0ffffff);
+        thumb.setBackground(selectedTab);
         track.addView(thumb,new FrameLayout.LayoutParams(dp(92),F));
         HorizontalScrollView strip=new HorizontalScrollView(this);
         strip.setFillViewport(true);strip.setHorizontalScrollBarEnabled(false);
         strip.addView(track,W,W);place(body,strip,space);
-        LinearLayout tabs=layout(true);tabs.setTranslationZ(dp(3));track.addView(tabs,F,W);
+        LinearLayout tabs=layout(true);track.addView(tabs,F,W);
         LinearLayout content=layout(false);place(body,content,10);
         int count=panes.size(),minWidth=dp(74);
         cur.pane=Math.min(cur.pane,count-1);

@@ -101,9 +101,9 @@ final class TabletHome {
         FrameLayout frame=new FrameLayout(a);a.place(list,frame,21);
         highlight=new View(a);GradientDrawable lens=wash(a.dark?0xff375176:0xfffefeff,a.dark?0xff293956:a.paper?0xffe6f1e8:0xffe6efff,24);
         lens.setStroke(1,a.dark?0x5595c4ff:0xffffffff);
-        highlight.setBackground(lens);highlight.setElevation(d(2));
+        highlight.setBackground(lens);
         frame.addView(highlight,F,d(48));LinearLayout choices=a.layout(false);
-        choices.setTranslationZ(d(4));frame.addView(choices,F,W);
+        frame.addView(choices,F,W);
         for(int i=0;i<3;i++){
             String target=ids[i];rows[i]=entry(icons[i],names[i],()->a.switchTab(target));
             a.place(choices,rows[i],i==0?0:6);
