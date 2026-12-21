@@ -5,6 +5,7 @@ import android.text.*;
 import android.view.*;
 import android.widget.*;
 import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
 
 /** Keep native selection handles and follow their range without taking focus from the text. */
 final class SelectionBar implements ViewTreeObserver.OnPreDrawListener {
@@ -14,7 +15,12 @@ final class SelectionBar implements ViewTreeObserver.OnPreDrawListener {
     final Glass panel;
     final int[] base=new int[2],pos=new int[2];
     final Rect visible=new Rect();
-    SelectionBar(MainActivity a,TextView source,ActionMode mode,IntConsumer apply){
+    static final int HIGHLIGHTED=1, HAS_NOTE=2;
+    final TextView[] actions=new TextView[4];
+    final IntSupplier state;
+    int lastStart=-1,lastEnd=-1;
+    SelectionBar(MainActivity a,TextView source,ActionMode mode,IntSupplier state,IntConsumer apply){
+        this.state=state;
         if(a.selection!=null)a.selection.remove();
         a.selection=this;this.a=a;this.source=source;this.mode=mode;
         panel=new Glass(a,a.stage,true);panel.radius=25;panel.setElevation(a.dp(14));panel.setAlpha(0);
@@ -22,9 +28,9 @@ final class SelectionBar implements ViewTreeObserver.OnPreDrawListener {
         String[] labels={"复制","高亮","批注","全选"};
         for(int i=0;i<4;i++){
             int key=i;
-            TextView t=a.label(labels[i],14,i==1||i==2?a.blue:a.ink,true);
+            TextView t=actions[i]=a.label(labels[i],14,a.ink,true);
             t.setGravity(Gravity.CENTER);t.setSingleLine();t.setMinHeight(a.dp(42));
-            if(i==1||i==2)t.setBackground(a.round((a.blue&0xffffff)|0x16000000,21));
+            if(i==1||i==2)t.setAutoSizeTextTypeUniformWithConfiguration(11,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             if(i>0)a.gap(row,3);
             a.press(t,()->{
                 int x=source.getSelectionStart(),y=source.getSelectionEnd();
@@ -37,7 +43,9 @@ final class SelectionBar implements ViewTreeObserver.OnPreDrawListener {
                 }
                 apply.accept(key==1?3101:3102);
             });
-            row.addView(t,a.flex());
+            LinearLayout.LayoutParams size=a.flex();
+            if(i==1||i==2)size.weight=1.5f;
+            row.addView(t,size);
         }
         panel.addView(row,-1,-2);a.root.addView(panel,Math.min(a.dp(284),a.root.getWidth()-a.left-a.right-a.dp(20)),-2);
         a.root.getViewTreeObserver().addOnPreDrawListener(this);
@@ -54,6 +62,12 @@ final class SelectionBar implements ViewTreeObserver.OnPreDrawListener {
         Layout layout=source.getLayout();int s=source.getSelectionStart(),e=source.getSelectionEnd();
         if(layout==null||s<0||e<0||panel.getWidth()==0)return true;
         int lo=Math.min(s,e),hi=Math.max(s,e);
+        if(lo!=lastStart||hi!=lastEnd){
+            lastStart=lo;lastEnd=hi;
+            int flags=state.getAsInt();
+            actions[1].setText((flags&HIGHLIGHTED)!=0?"取消高亮":"高亮");
+            actions[2].setText((flags&HAS_NOTE)!=0?"编辑批注":"批注");
+        }
         source.getLocationInWindow(pos);a.root.getLocationInWindow(base);
         int top=pos[1]-base[1]+source.getTotalPaddingTop()-source.getScrollY();
         int x=pos[0]-base[0]+source.getTotalPaddingLeft()-source.getScrollX();

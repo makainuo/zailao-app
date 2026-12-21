@@ -413,11 +413,16 @@ final class Learning {
         if(count==0)a.line(box,"长按正文选中文字，可高亮或写批注。",14,a.secondary,false,12);
     }
     void edit(String cid,JSONObject note,boolean existing){
-        EditText input=new EditText(a);input.setHint("写批注，留空仅保留高亮");input.setText(note.optString("note"));
+        EditText input=new EditText(a);input.setHint(note.optBoolean("highlight",true)?"写批注，留空仅保留高亮":"写批注");input.setText(note.optString("note"));
         input.setMinLines(2);input.setMaxLines(6);input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(20000)});
         GlassPrompt.Builder d=new GlassPrompt.Builder(a).setTitle("批注").setMessage(get(note,"anchor").optString("quote"))
             .setView(input).setPositiveButton("保存",(dialog,which)->{
-                put(note,"note",input.getText().toString());if(!existing)notes(cid).put(note);changed(cid,note);
+                String memo=input.getText().toString();
+                if(memo.trim().isEmpty()&&!note.optBoolean("highlight",true)){
+                    if(existing)a.notice("批注未修改，可在更多中删除");
+                    return;
+                }
+                put(note,"note",memo);if(!existing)notes(cid).put(note);changed(cid,note);
             }).setNegativeButton("取消",null);
         if(existing)d.setNeutralButton("更多",(dialog,which)->new GlassPrompt.Builder(a).setTitle("这条批注")
             .setItems(new String[]{"回到原文","删除批注"},(x,index)->{
@@ -434,9 +439,38 @@ final class Learning {
         put(note,"updatedAt",now());put(get(book(cid),"annotations"),"updatedAt",now());save(cid);
         a.remember();a.display(0);
     }
+    // Only consider marks already resolved to this view, including the current table cell.
+    static final class MarkRange {
+        final int start,end;
+        final ArrayList<JSONObject> items=new ArrayList<>();
+        MarkRange(int start,int end){this.start=start;this.end=end;}
+        boolean highlighted(){
+            for(JSONObject item:items)if(item.optBoolean("highlight",true))return true;
+            return false;
+        }
+        JSONObject primary(){
+            for(JSONObject item:items)if(!item.optString("note").isEmpty())return item;
+            return items.get(0);
+        }
+    }
+    void toggle(String cid,MarkRange range){
+        JSONArray list=notes(cid);
+        JSONObject primary=range.primary();
+        if(range.highlighted()){
+            // Older versions could save multiple copies of one highlight.
+            for(int i=list.length()-1;i>=0;i--){
+                JSONObject item=list.optJSONObject(i);
+                if(!range.items.contains(item)||!item.optBoolean("highlight",true))continue;
+                if(item.optString("note").isEmpty())list.remove(i);
+                else {put(item,"highlight",false);put(item,"updatedAt",now());}
+            }
+        }else put(primary,"highlight",true);
+        changed(cid,primary);
+    }
     void attach(TextView view,SpannableStringBuilder text,Object node,int cell){
         String block=a.cur.id;if(!a.blocks.has(block))return;
         String cid=course(block),plain=text.toString();
+        ArrayList<MarkRange> ranges=new ArrayList<>();
         JSONArray list=notes(cid);
         for(int i=0;i<list.length();i++){
             JSONObject note=list.optJSONObject(i);if(note==null)continue;
@@ -444,7 +478,14 @@ final class Learning {
             if(quote.isEmpty()||!plain.contains(quote))continue;
             NoteMatch m=match(cid,note);
             if(m==null||node!=m.node||cell!=m.cell||!block.equals(m.block)||!plain.startsWith(quote,m.start))continue;
-            text.setSpan(new BackgroundColorSpan(a.dark?0xff775824:0xffffe599),m.start,m.start+quote.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            int limit=m.start+quote.length();
+            MarkRange range=null;
+            for(MarkRange r:ranges)if(r.start==m.start&&r.end==limit){range=r;break;}
+            if(range==null){range=new MarkRange(m.start,limit);ranges.add(range);}
+            range.items.add(note);
+            Object style=note.optBoolean("highlight",true)
+                ?new BackgroundColorSpan(a.dark?0xff775824:0xffffe599):new UnderlineSpan();
+            text.setSpan(style,m.start,limit,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             if(note.optString("id").equals(focus)){
                 focus=null;
                 ScrollView reader=a.scroll;
@@ -462,20 +503,45 @@ final class Learning {
         view.setCustomSelectionActionModeCallback(new ActionMode.Callback(){
             public boolean onCreateActionMode(ActionMode mode,Menu menu){
                 menu.clear();
-                new SelectionBar(a,view,mode,type->execute(mode,type));
+                new SelectionBar(a,view,mode,this::state,type->execute(mode,type));
                 return true;
             }
             public boolean onPrepareActionMode(ActionMode m,Menu v){v.clear();return true;}
             public void onDestroyActionMode(ActionMode mode){if(a.selection!=null&&a.selection.mode==mode)a.selection.remove();}
             public boolean onActionItemClicked(ActionMode mode,MenuItem item){return false;}
+            MarkRange selected(){
+                int x=view.getSelectionStart(),y=view.getSelectionEnd();
+                int lo=Math.min(x,y),hi=Math.max(x,y);
+                if(lo<0||lo==hi)return null;
+                MarkRange best=null;
+                for(MarkRange r:ranges){
+                    if(r.start==lo&&r.end==hi)return r;
+                    // A long press often selects only one word of a longer highlight.
+                    if(r.start<=lo&&r.end>=hi&&(best==null||r.end-r.start<best.end-best.start))best=r;
+                }
+                return best;
+            }
+            int state(){
+                MarkRange r=selected();if(r==null)return 0;
+                return (r.highlighted()?SelectionBar.HIGHLIGHTED:0)
+                    |(r.primary().optString("note").isEmpty()?0:SelectionBar.HAS_NOTE);
+            }
             boolean execute(ActionMode mode,int type){
                 int x=view.getSelectionStart(),y=view.getSelectionEnd(),start=Math.min(x,y),end=Math.max(x,y);
                 if(start<0||end<=start||end-start>4000){a.notice("请选择 1 至 4000 个字");return true;}
+                MarkRange r=selected();
+                if(r!=null){
+                    mode.finish();
+                    if(type==3101)toggle(cid,r);else edit(cid,r.primary(),true);
+                    return true;
+                }
                 String q=plain.substring(start,end);
                 JSONObject anchor=obj("quote",q,"start",start,"end",end,"prefix",plain.substring(Math.max(0,start-24),start),"suffix",plain.substring(end,Math.min(end+24,plain.length())));
                 JSONObject note=obj("id","a_"+UUID.randomUUID(),"quote",q,"anchor",anchor,"note","","kind","note","section",a.groupName(a.blocks.optJSONObject(block).optString("group")),"block",part(block),"createdAt",now());
                 mode.finish();
-                if(type==3101){list.put(note);changed(cid,note);}else edit(cid,note,false);return true;
+                if(type==3101){list.put(note);changed(cid,note);}
+                else {put(note,"highlight",false);edit(cid,note,false);}
+                return true;
             }
         });
     }
