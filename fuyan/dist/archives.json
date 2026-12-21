@@ -61,12 +61,12 @@
    "id": "neurology",
    "title": "神经系统",
    "subtitle": "零基础考点精讲 · 带我搞懂＋考场版 · 6 名解 · 6 简答 · 5 病例 · 162 题",
-   "version": "2.1.1",
+   "version": "2.1.2",
    "accent": "#5356C8",
-   "notes": "电脑端恢复章节与考点编号、可展开的侧栏目录、章内索引和返回目录。20 课，126 条阅读内容，162 道练习。保留原题号和学习记录。",
-   "size": 1517487,
+   "notes": "电脑端突出题号与题间分隔，强化「核心答案」「核心主线」标签，移除彩色框左侧弧边。正文、练习和学习标记不变。",
+   "size": 1517711,
    "updatedAt": "2026-12-21",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/neurology-2.1.1.zip"
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/neurology-2.1.2.zip"
   }
  ]
 }
