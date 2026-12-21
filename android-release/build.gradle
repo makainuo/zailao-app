@@ -11,8 +11,8 @@ android {
         manifestPlaceholders = [appLabel: project.hasProperty("bridge") ? "再捞·迁移" : "再捞我一下"]
         minSdk 26
         targetSdk 34
-        versionCode project.hasProperty("bridge") ? 11 : 17
-        versionName "0.5.1"
+        versionCode project.hasProperty("bridge") ? 11 : 18
+        versionName "0.5.2"
     }
 
     buildTypes {

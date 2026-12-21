@@ -610,7 +610,7 @@ public class MainActivity extends Activity {
             }
         };track.setBackground(round(paper?surface:dark?0xff273043:0xffe9eff9,24));pad(track,4,4);
         View thumb=new View(this);thumb.setBackground(round(bg,22));thumb.setElevation(dp(2));
-        track.addView(thumb,new FrameLayout.LayoutParams(dp(92),dp(39)));
+        track.addView(thumb,new FrameLayout.LayoutParams(dp(92),F));
         HorizontalScrollView strip=new HorizontalScrollView(this);
         strip.setFillViewport(true);strip.setHorizontalScrollBarEnabled(false);
         strip.addView(track,W,W);place(body,strip,space);
@@ -620,7 +620,11 @@ public class MainActivity extends Activity {
         cur.pane=Math.min(cur.pane,count-1);
         for(int i=0;i<count;i++){
             TextView tab=label(titles.get(panes.get(i)),15,ink,true);
-            tab.setGravity(Gravity.CENTER);tab.setMinHeight(dp(39));tab.setSingleLine();
+            // setSingleLine resets TextView's pixel minimum to one line. Set the touch height last.
+            tab.setSingleLine();
+            tab.setLineSpacing(0,1f);
+            tab.setGravity(Gravity.CENTER);
+            tab.setMinHeight(dp(39));
             minWidth=Math.max(minWidth,(int)Math.ceil(tab.getPaint().measureText(tab.getText().toString()))+dp(24));
             tabs.addView(tab,flex());
         }
