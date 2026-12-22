@@ -1,8 +1,8 @@
-# 再捞我一下 · Windows 0.5.0 本地预览
+# 再捞我一下 · Windows 0.5.0
 
-新课程请使用[双端结构化存档](docs/双端结构化存档.md)。本地预览优先读取结构化正文，支持 HTML 旧课。
+新课程请使用[双端结构化存档](docs/双端结构化存档.md)。Windows 版优先读取结构化正文，支持 HTML 旧课。
 
-预览包保留 preview.local，解压到独立的 app 子目录。Windows 窗口和服务器使用 56219 端口，学习记录放在 app 同级的 data 目录。正式包不生成该标记。
+Windows 正式版默认使用端口 5279，沿用 `%APPDATA%/fuyan` 中的课程、进度及批注。开发用预览包带有 `preview.local`，使用独立数据目录。
 
 
 > 一个「外壳 + 存档」式的复习软件：软件负责阅读、检索、刷题、批注、问 AI；**存档**承载一门课的内容与题库。
@@ -17,7 +17,7 @@
 |---|---|
 | 主仓库（优先更新） | https://github.com/makainuo/zailao-app/tree/master/fuyan |
 | 上游（同步 / PR） | https://github.com/Cheakerion/shauti-app/tree/master/fuyan |
-| 软件下载 | [GitHub Releases v0.3.1](https://github.com/makainuo/zailao-app/releases/tag/v0.3.1) |
+| 软件下载 | [GitHub Releases v0.5.0](https://github.com/makainuo/zailao-app/releases/tag/v0.5.0) |
 | 在线存档清单 | `https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/archives.json` |
 | 更新源 | 仓库 `makainuo/zailao-app` · 分支 `master` · 路径 `fuyan/` |
 

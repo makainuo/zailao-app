@@ -661,6 +661,8 @@ export function openUpdateBox(info = updateInfo) {
   return box;
 }
 
+// The installer stops Node before asking the native window to close.
+let installingAfterSave=false;
 function bindUpdateJob(box, version) {
   const status = box.querySelector('[data-u=status]');
   const progress = box.querySelector('[data-u=progress]');
@@ -721,9 +723,20 @@ function bindUpdateJob(box, version) {
   };
   install.onclick = async () => {
     install.disabled = true;
+    current?.checkpoint?.();
+    if (!await drain()) {
+      install.disabled = false;
+      status.hidden = false;
+      status.textContent = '学习记录尚未保存，请检查磁盘并重试。';
+      return;
+    }
     restarting = true;
     restartDeadline = Date.now() + 60000;
-    try { draw(await api.appUpdateInstall()); }
+    try {
+      const job=await api.appUpdateInstall();
+      installingAfterSave=job.phase==='installing';
+      draw(job);
+    }
     catch (error) { restarting = false; draw({ phase: 'error', error: error.message }); }
   };
   void poll();
@@ -753,14 +766,14 @@ window.addEventListener('fuyan:save-error',e=>toast('保存失败，请检查磁
 window.finishStudy=async token=>{
   let ok=false;
   try {
-    current?.checkpoint?.();
+    if (!installingAfterSave) current?.checkpoint?.();
     ok=await drain();
   } finally {
     window.chrome?.webview?.postMessage({type:'study-flush',token,ok});
   }
 };
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden) current?.checkpoint?.();
+  if(document.hidden && !installingAfterSave) current?.checkpoint?.();
 });
 
 // Windows 用 Edge 应用窗口打开，快捷键文案换成 Ctrl / Alt；功能键本身两边都监听。
