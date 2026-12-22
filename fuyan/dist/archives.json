@@ -60,13 +60,13 @@
   {
    "id": "neurology",
    "title": "神经系统",
-   "subtitle": "零基础考点精讲 · 带我搞懂＋考场版 · 6 名解 · 6 简答 · 5 病例 · 4 个定位专项 · 170 题",
-   "version": "2.2.0",
+   "subtitle": "6 名解 · 6 简答 · 病例分析四问模板 · 脑梗死、脑出血各 1 例 · 167 题",
+   "version": "2.3.0",
    "accent": "#5356C8",
-   "notes": "新增 4 项病例定位专项，含体征反查、方向规律、脑梗死快判和两套四问作答骨架。配套 22 组折叠快练、8 道单选，题库共 170 题。保留原题顺序和学习标记。",
-   "size": 1549363,
+   "notes": "病例分析精简为四问模板和脑梗死、脑出血各一例。18 道多选与 6 道综合自测配逐项解析和折叠精讲。保留独立客观题，题库共 167 题。更新前建议备份学习记录。",
+   "size": 802902,
    "updatedAt": "2026-12-22",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/neurology-2.2.0.zip"
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/neurology-2.3.0.zip"
   }
  ]
 }
