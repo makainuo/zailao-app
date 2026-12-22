@@ -1,6 +1,6 @@
 /* 再捞我一下 · 应用入口：路由 + 全局状态装载 */
 import { state, $, esc, applyTheme, toggleTheme, bindSystemTheme, toast, emit, openModal, closeModal } from './core.js';
-import { api } from './api.js';
+import { api, drain } from './api.js';
 import * as library from './library.js';
 import * as reader from './reader.js';
 import * as quiz from './quiz.js';
@@ -11,7 +11,8 @@ import { initSidebarResize, restoreSidebarWidth } from './sidebar-resize.js';
 import { subjectArtSvg } from './subject-art.js';
 import { renderNoteMarkdown } from './note-format.js';
 
-const views = { library, reader, quiz, notes, settings };
+import * as study from './study.js';
+const views = { library, reader, quiz, notes, settings, study };
 let current = null;
 
 /* ---------------------------------------------------------------- 前进/后退 */
@@ -68,7 +69,9 @@ export async function loadArchive(id) {
     state.questions = a.questions;
     return a;
   }
+  const seq=routeSeq;
   const [{ manifest }, q] = await Promise.all([api.getArchive(id), api.getQuestions(id)]);
+  if (seq!==routeSeq) throw new Error('已切换课程');
   const a = { manifest, questions: q.questions || [] };
   archiveCache.set(id, a);
   state.archiveId = id;
@@ -78,7 +81,9 @@ export async function loadArchive(id) {
 }
 
 export async function loadUserData(id) {
+  const seq=routeSeq;
   const [n, p] = await Promise.all([api.getNotes(id), api.getProgress(id)]);
+  if(seq!==routeSeq)throw new Error('已切换课程');
   state.notes = n.notes.items || [];
   state.progress = p.progress;
   updateNoteCount();
@@ -111,6 +116,7 @@ function parseRoute() {
   const query = new URLSearchParams(queryPart || '');
   if (!seg.length) return { view: 'library', params: {}, query };
   const [name, ...rest] = seg;
+  if (['course','practice','records','annotations'].includes(name))return {view:'study',params:{screen:name,id:rest[0]},query};
   if (name === 'read') return { view: 'reader', params: { id: rest[0] }, query };
   if (name === 'quiz') return { view: 'quiz', params: { id: rest[0], mode: rest[1] }, query };
   if (name === 'notes') return { view: 'notes', params: { id: rest[0] }, query };
@@ -127,8 +133,8 @@ let heroMorph = null;
 
 function clearHeroMorph() {
   if (!heroMorph) return;
-  heroMorph.animation.cancel();
-  heroMorph.element.remove();
+  heroMorph.animation?.cancel();
+  heroMorph.element?.remove();
   heroMorph = null;
 }
 
@@ -143,6 +149,11 @@ export function expandTo(sourceEl, hash, meta = {}) {
   }
 
   const rect = sourceEl.getBoundingClientRect();
+  if(hash.startsWith('#/course/')){
+    const parts=[['.tile-art','.course-artwork'],['.hero-title,.tile-title','.course-name']];
+    heroMorph={hash,parts:parts.map(([from,to])=>({rect:sourceEl.querySelector(from)?.getBoundingClientRect(),to}))};
+    go(hash);return;
+  }
   const target = $('#main').getBoundingClientRect();
   if (!rect.width || !rect.height || !target.width || !target.height) {
     go(hash);
@@ -213,39 +224,51 @@ async function route() {
   const seq = ++routeSeq;
   const { view, params, query } = parseRoute();
   const transition = heroMorph;
-  if (transition?.hash === hashNow()) {
-    // 展开时保留首页，把阅读器排版和正文加载留给展开结束后。
-    await transition.animation.finished.catch(() => {});
-    if (seq !== routeSeq || heroMorph !== transition || hashNow() !== transition.hash) return;
-  } else {
-    clearHeroMorph();
-  }
+  if(transition?.hash!==hashNow())clearHeroMorph();
   const mod = views[view] || views.library;
   // 任何一次路由切换都先销毁旧视图：同视图重进（quiz/a → quiz/b、重复 go）也要清监听和定时器
   if (current && current.destroy) {
     try { current.destroy(); } catch (_) {}
   }
+  current=null;
+  await drain();
+  if (seq!==routeSeq) return;
   current = mod;
   document.body.classList.toggle('reading', view === 'reader');
   // 侧栏/主区复位
   const side = $('#side');
   const main = $('#main');
+  window.scrollTo(0,0);
   side.hidden = true;
   side.classList.remove('show');
   side.inert=false;
   main.className = 'main';
   main.innerHTML = '';
+  if(view==='study' && !params.id){state.archiveId='';state.notes=[];state.questions=[];updateNoteCount();}
   try {
     await mod.render(params, query);
   } catch (e) {
-    console.error(e);
     if (seq !== routeSeq) return;
+    console.error(e);
     main.innerHTML = `<div class="wrap"><div class="empty"><div class="big">出错了</div><p>${esc(e.message || e)}</p>
       <p><button class="btn" onclick="location.hash='#/'">回到存档库</button></p></div></div>`;
   }
   if (seq !== routeSeq) return; // 已经有更新的路由，别用旧结果覆盖
   updateHeader();
   if (transition && heroMorph === transition) {
+    if(transition.parts){
+      heroMorph=null;
+      for(const {rect,to} of transition.parts){
+        const el=$(to);
+        if(!el||!rect?.width)continue;
+        const dest=el.getBoundingClientRect();
+        if(!dest.width)continue;
+        const scale=to==='.course-name'?rect.height/dest.height:rect.width/dest.width;
+        el.animate([{transform:`translate(${rect.x-dest.x}px,${rect.y-dest.y}px) scale(${scale})`,transformOrigin:'top left'},
+          {transform:'none',transformOrigin:'top left'}],{duration:405,easing:'cubic-bezier(.21,.78,.2,1)'});
+      }
+      return;
+    }
     transition.hash = null;
     transition.animation = transition.element.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: 120,
@@ -726,6 +749,19 @@ export const App = {
 };
 
 window.__fuyanApp = App;
+window.addEventListener('fuyan:save-error',e=>toast('保存失败，请检查磁盘后重试 · '+e.detail,'bad'));
+window.finishStudy=async token=>{
+  let ok=false;
+  try {
+    current?.checkpoint?.();
+    ok=await drain();
+  } finally {
+    window.chrome?.webview?.postMessage({type:'study-flush',token,ok});
+  }
+};
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden) current?.checkpoint?.();
+});
 
 // Windows 用 Edge 应用窗口打开，快捷键文案换成 Ctrl / Alt；功能键本身两边都监听。
 (() => {

@@ -251,6 +251,9 @@ const api = {
     send(res, 200, { ok: true, threads });
   },
 
+  async getStudy(req,res,ctx) {
+    send(res,200,{ok:true,study:await require('./lib/study').summary(ctx.params.id)});
+  },
   async getProgress(req, res, ctx) {
     send(res, 200, { ok: true, progress: await store.getProgress(ctx.params.id) });
   },
@@ -478,6 +481,7 @@ const ROUTES = [
   ['PUT', /^\/api\/archives\/([\w.-]+)\/notes$/, api.putNotes],
   ['GET', /^\/api\/archives\/([\w.-]+)\/ai-threads$/, api.getAiThreads],
   ['PUT', /^\/api\/archives\/([\w.-]+)\/ai-threads$/, api.putAiThreads],
+  ['GET', /^\/api\/archives\/([\w.-]+)\/study$/, api.getStudy],
   ['GET', /^\/api\/archives\/([\w.-]+)\/progress$/, api.getProgress],
   ['PUT', /^\/api\/archives\/([\w.-]+)\/progress$/, api.putProgress],
   ['POST', /^\/api\/archives\/([\w.-]+)\/reset$/, api.resetProgress],

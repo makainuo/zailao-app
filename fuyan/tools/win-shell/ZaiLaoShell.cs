@@ -83,15 +83,69 @@ namespace ZaiLaoShell
             _webView = new WebView2
             {
                 Dock = DockStyle.Fill,
-                DefaultBackgroundColor = _currentTheme == "dark"
-                    ? Color.FromArgb(13, 15, 20)
-                    : Color.FromArgb(247, 248, 250)
+                DefaultBackgroundColor = Canvas(_currentTheme)
             };
             Controls.Add(_webView);
 
             HandleCreated += (s, e) => ApplyDwmTheme(_currentTheme);
             Shown += async (s, e) => await InitializeAppAsync();
-            FormClosing += (s, e) => ShutdownBackendIfOwned();
+            FormClosing += FinishStudy;
+        }
+
+        public class FlushReply {
+            public string type { get; set; }
+            public string token { get; set; }
+            public bool ok { get; set; }
+        }
+        private bool _closing, _finished;
+        private TaskCompletionSource<bool> _flush;
+        private string _token;
+        private async void FinishStudy(object sender, FormClosingEventArgs e)
+        {
+            if (_finished || _webView.CoreWebView2 == null) { ShutdownBackendIfOwned(); return; }
+            e.Cancel = true;
+            if (_closing) return;
+            _closing = true;
+            bool saved = false;
+            _token = Guid.NewGuid().ToString("N");
+            _flush = new TaskCompletionSource<bool>();
+            try {
+                _webView.Enabled = false;
+                var launch = _webView.CoreWebView2.ExecuteScriptAsync(
+                    "window.finishStudy ? (window.finishStudy('" + _token + "'),true) : false");
+                var timeout = Task.Delay(3500);
+                if (await Task.WhenAny(launch, timeout) == launch && await launch == "true" &&
+                    await Task.WhenAny(_flush.Task, timeout) == _flush.Task)
+                    saved = await _flush.Task;
+            } catch { }
+            _flush = null;
+            if (!saved && MessageBox.Show(this, "尚未确认学习记录已保存。仍要关闭吗？", Text,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) {
+                _webView.Enabled = true; _closing = false; return;
+            }
+            _finished = true;
+            BeginInvoke(new Action(Close));
+        }
+
+        private static Color Canvas(string theme)
+        {
+            if (theme == "paper") return Color.FromArgb(238,232,217);
+            return theme == "dark" ? Color.FromArgb(16,19,28) : Color.FromArgb(238,242,250);
+        }
+
+        private void RestoreZoom()
+        {
+            var file = Path.Combine(_dataRoot,"desktop-zoom.txt");
+            try {
+                double value;
+                if (File.Exists(file) && double.TryParse(File.ReadAllText(file),
+                    System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture,out value)
+                    && value >= 0.25 && value <= 5) _webView.ZoomFactor = value;
+            } catch { }
+            _webView.ZoomFactorChanged += (sender,args) => {
+                try { File.WriteAllText(file,_webView.ZoomFactor.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+                catch { }
+            };
         }
 
         private string ReadInitialTheme()
@@ -102,7 +156,7 @@ namespace ZaiLaoShell
                 if (File.Exists(cfgPath))
                 {
                     string json = File.ReadAllText(cfgPath, Encoding.UTF8);
-                    var m = Regex.Match(json, "\"theme\"\\s*:\\s*\"(dark|light)\"", RegexOptions.IgnoreCase);
+                    var m = Regex.Match(json, "\"theme\"\\s*:\\s*\"(dark|light|paper)\"", RegexOptions.IgnoreCase);
                     if (m.Success) return m.Groups[1].Value.ToLowerInvariant();
                 }
             }
@@ -113,8 +167,8 @@ namespace ZaiLaoShell
         private void ApplySurfaceTheme(string theme)
         {
             bool isDark = string.Equals(theme, "dark", StringComparison.OrdinalIgnoreCase);
-            _currentTheme = isDark ? "dark" : "light";
-            Color bg = isDark ? Color.FromArgb(13, 15, 20) : Color.FromArgb(247, 248, 250);
+            _currentTheme = isDark ? "dark" : theme == "paper" ? "paper" : "light";
+            Color bg = Canvas(_currentTheme);
             BackColor = bg;
             if (_webView != null)
             {
@@ -133,9 +187,7 @@ namespace ZaiLaoShell
                 NativeMethods.DwmSetWindowAttribute(
                     Handle, NativeMethods.DWMWA_USE_IMMERSIVE_DARK_MODE, ref darkMode, Marshal.SizeOf(typeof(int)));
 
-                int caption = isDark
-                    ? NativeMethods.ToColorRef(13, 15, 20)     // #0D0F14
-                    : NativeMethods.ToColorRef(247, 248, 250); // #F7F8FA
+                int caption = ColorTranslator.ToWin32(Canvas(theme));
                 NativeMethods.DwmSetWindowAttribute(
                     Handle, NativeMethods.DWMWA_CAPTION_COLOR, ref caption, Marshal.SizeOf(typeof(int)));
 
@@ -145,9 +197,7 @@ namespace ZaiLaoShell
                 NativeMethods.DwmSetWindowAttribute(
                     Handle, NativeMethods.DWMWA_TEXT_COLOR, ref text, Marshal.SizeOf(typeof(int)));
 
-                int border = isDark
-                    ? NativeMethods.ToColorRef(37, 42, 54)     // #252A36
-                    : NativeMethods.ToColorRef(220, 225, 234); // #DCE1EA
+                int border = caption;
                 NativeMethods.DwmSetWindowAttribute(
                     Handle, NativeMethods.DWMWA_BORDER_COLOR, ref border, Marshal.SizeOf(typeof(int)));
             }
@@ -181,6 +231,7 @@ namespace ZaiLaoShell
                 core.Settings.AreBrowserAcceleratorKeysEnabled = true;
                 core.Settings.AreDefaultContextMenusEnabled = true;
                 core.Settings.IsZoomControlEnabled = true;
+                RestoreZoom();
                 core.Settings.IsPinchZoomEnabled = false;
 
                 core.DocumentTitleChanged += (s, e) =>
@@ -213,8 +264,17 @@ namespace ZaiLaoShell
                 {
                     try
                     {
+                        if (!e.Source.StartsWith(_baseUrl + "/", StringComparison.OrdinalIgnoreCase)) return;
                         string raw = e.WebMessageAsJson ?? "";
-                        var m = Regex.Match(raw, "\"theme\"\\s*:\\s*\"(dark|light)\"", RegexOptions.IgnoreCase);
+                        if (raw.Contains("request-quit") && new JavaScriptSerializer().Deserialize<FlushReply>(raw).type == "request-quit") {
+                            BeginInvoke(new Action(Close)); return;
+                        }
+                        if (_flush != null && raw.Contains(_token)) {
+                            var ack = new JavaScriptSerializer().Deserialize<FlushReply>(raw);
+                            if (ack.type == "study-flush" && ack.token == _token) _flush.TrySetResult(ack.ok);
+                            return;
+                        }
+                        var m = Regex.Match(raw, "\"theme\"\\s*:\\s*\"(dark|light|paper)\"", RegexOptions.IgnoreCase);
                         if (m.Success)
                         {
                             string next = m.Groups[1].Value.ToLowerInvariant();
@@ -233,7 +293,7 @@ namespace ZaiLaoShell
                         if (res != null)
                         {
                             string clean = res.Trim('"', ' ');
-                            if (clean == "dark" || clean == "light")
+                            if (clean == "dark" || clean == "light" || clean == "paper")
                             {
                                 ApplySurfaceTheme(clean);
                             }
@@ -360,7 +420,9 @@ namespace ZaiLaoShell
             }
             dataRoot = Path.GetFullPath(dataRoot).TrimEnd(Path.DirectorySeparatorChar);
             bool createdNew;
-            using (var mutex = new Mutex(true, GetMutexName(appRoot), out createdNew))
+            // Side-by-side previews share the original preview's data and mutex.
+            string instanceRoot = preview ? Path.Combine(Path.GetDirectoryName(dataRoot), "app") : appRoot;
+            using (var mutex = new Mutex(true, GetMutexName(instanceRoot), out createdNew))
             {
                 if (!createdNew)
                 {

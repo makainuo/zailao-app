@@ -23,10 +23,28 @@ async function req(method, url, body) {
   return data;
 }
 
+// Capture snapshots now, serialize writes for one course, allow other courses to proceed.
+const pending = new Map();
+const failed = new Map();
+function enqueue(id,method,url,data) {
+  const snapshot = JSON.parse(JSON.stringify(data));
+  const task = (pending.get(id) || Promise.resolve()).catch(()=>{}).then(()=>req(method,url,snapshot));
+  pending.set(id,task);
+  task.then(()=>failed.delete(url),error=>{
+    failed.set(url,error.message);
+    window.dispatchEvent(new CustomEvent('fuyan:save-error',{detail:error.message}));
+  }).finally(()=>{if(pending.get(id)===task)pending.delete(id);});
+  return task;
+}
+export async function drain(id) {
+  while(id ? pending.has(id) : pending.size)
+    await Promise.allSettled(id ? [pending.get(id)] : [...pending.values()]);
+  return failed.size===0;
+}
 export const api = {
   health: () => req('GET', '/api/health'),
   getConfig: () => req('GET', '/api/config'),
-  saveConfig: (patch) => req('PUT', '/api/config', patch),
+  saveConfig: (patch) => enqueue('@config','PUT', '/api/config', patch),
   listArchives: () => req('GET', '/api/archives'),
   getArchive: (id) => req('GET', `/api/archives/${encodeURIComponent(id)}`),
   getQuestions: (id) => req('GET', `/api/archives/${encodeURIComponent(id)}/questions`),
@@ -38,12 +56,13 @@ export const api = {
   catalog: () => req('GET', '/api/archives/catalog'),
   exportArchive: (id) => req('POST', `/api/archives/${encodeURIComponent(id)}/export`),
   getNotes: (id) => req('GET', `/api/archives/${encodeURIComponent(id)}/notes`),
-  putNotes: (id, items) => req('PUT', `/api/archives/${encodeURIComponent(id)}/notes`, { items }),
+  putNotes: (id, items) => enqueue(id,'PUT', `/api/archives/${encodeURIComponent(id)}/notes`, { items }),
   getAiThreads: (id) => req('GET', `/api/archives/${encodeURIComponent(id)}/ai-threads`),
-  putAiThreads: (id, items) => req('PUT', `/api/archives/${encodeURIComponent(id)}/ai-threads`, { items }),
-  getProgress: (id) => req('GET', `/api/archives/${encodeURIComponent(id)}/progress`),
-  putProgress: (id, patch) => req('PUT', `/api/archives/${encodeURIComponent(id)}/progress`, patch),
-  resetProgress: (id, what) => req('POST', `/api/archives/${encodeURIComponent(id)}/reset`, { what }),
+  putAiThreads: (id, items) => enqueue(id,'PUT', `/api/archives/${encodeURIComponent(id)}/ai-threads`, { items }),
+  study: async id=>{await drain(id);return (await req('GET','/api/archives/'+encodeURIComponent(id)+'/study')).study;},
+  getProgress: async (id) => {await drain(id); return req('GET', `/api/archives/${encodeURIComponent(id)}/progress`);},
+  putProgress: (id, patch) => enqueue(id,'PUT', `/api/archives/${encodeURIComponent(id)}/progress`, patch),
+  resetProgress: (id, what) => enqueue(id,'POST', `/api/archives/${encodeURIComponent(id)}/reset`, { what }),
   clientLog: (event, data) => req('POST', '/api/client-log', { event, data }),
   dataInfo: () => req('GET', '/api/data/info'),
   dataBackups: () => req('GET', '/api/data/backups'),

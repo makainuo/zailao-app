@@ -64,9 +64,9 @@ function applyFilter(list, filter) {
   const wrong = (progress.quiz && progress.quiz.wrong) || {};
   const fav = (progress.quiz && progress.quiz.fav) || {};
   switch (filter) {
-    case 'undone': return list.filter((q) => !recs[q.id]);
+    case 'undone': return list.filter((q) => typeof recs[q.id]?.ok!=='boolean');
     case 'wrong': return list.filter((q) => wrong[q.id]);
-    case 'done': return list.filter((q) => recs[q.id]);
+    case 'done': return list.filter((q) => typeof recs[q.id]?.ok==='boolean');
     case 'fav': return list.filter((q) => fav[q.id]);
     case 'hot': return list.filter((q) => q.hot === 'main');
     case 'backup': return list.filter((q) => q.hot === 'backup');
@@ -143,16 +143,18 @@ async function persistSessions() {
 
 /* ---------------------------------------------------------------- 渲染 */
 export async function render(params, query) {
+  const hash=location.hash;
   archiveId = params.id || state.archiveId;
   const a = await App.loadArchive(archiveId);
   manifest = a.manifest;
   questions = a.questions || [];
   const p = await api.getProgress(archiveId);
+  if(location.hash!==hash)return;
   progress = p.progress;
   state.progress = progress;
   destroyed = false;
 
-  App.setCrumbs(`<a href="#/">存档库</a><span class="sep">/</span><a href="#/read/${esc(archiveId)}">${esc(manifest.title)}</a><span class="sep">/</span><b>刷题</b>`);
+  App.setCrumbs(`<a href="#/">存档库</a><span class="sep">/</span><a href="#/course/${esc(archiveId)}">${esc(manifest.title)}</a><span class="sep">/</span><b>刷题</b>`);
   document.title = `刷题 · ${manifest.title} · 再捞我一下`;
   App.renderSide(manifest, '');
   $('#side').hidden = true;
@@ -177,6 +179,7 @@ export async function render(params, query) {
     } catch (_) {}
     if (!linked.length) toast('本条没有可用练习，已打开完整题库');
   }
+  if(location.hash!==hash)return;
   // 优先沿用上次的题型
   const savedTypes = Object.keys(progress.sessions || {});
   const requested = query?.get('type');
@@ -209,7 +212,16 @@ export async function render(params, query) {
   main.className = 'main';
   main.innerHTML = shellHtml(types);
   bindShell();
-  if (linked.length) {
+  const set=query?.get('set');
+  const sprint=['wrong','fav','hot','undone'].includes(set)?applyFilter(questions,set):[];
+  if(set&&!sprint.length)toast('这个范围暂时没有题目，已打开普通题库');
+  if(sprint.length){
+    questions=sprint;
+    $('#q-types').innerHTML=`<button class="chip on" id="practice-return">← 专项练习</button><span>${FILTER_LABEL[set]} · ${sprint.length} 题</span>`;
+    $('#practice-return').onclick=()=>App.go('#/practice/'+archiveId);
+    for(const b of ['#q-reset','#q-wrong','#q-clear'])$(b).hidden=true;
+    begin('linked',{filter:set,mode:'seq',play:'quick'},sprint.map(q=>q.id));
+  }else if (linked.length) {
     questions = linked;
     $('#q-types').innerHTML = '<button class="chip on" id="linked-return">← 返回原文</button><span>本条练习 · ' + linked.length + ' 题</span>';
     $('#linked-return').onclick = () => App.go('#/read/' + archiveId);
@@ -504,7 +516,7 @@ function renderQuestion() {
       const isElim = (!showAnswer || !isAns) && elim.includes(i);
       let cls = 'opt';
       if (showAnswer) {
-        if (isAns) cls += ' ok';
+        if (isAns) cls += !answered ? ' ok' : isSel ? ' ok hit' : ' ok missed';
         else if (isSel) cls += ' bad';
         else cls += ' dim';
       } else if (isSel) cls += ' sel';
@@ -519,7 +531,7 @@ function renderQuestion() {
       const isSel = typeof ans === 'boolean' && ans === val;
       let cls = 'opt';
       if (showAnswer) {
-        if (isAns) cls += ' ok';
+        if (isAns) cls += !answered ? ' ok' : isSel ? ' ok hit' : ' ok missed';
         else if (isSel) cls += ' bad';
         else cls += ' dim';
       } else if (isSel) cls += ' sel';
@@ -545,7 +557,11 @@ function renderQuestion() {
     verdict = `<div class="verdict ${rec.ok ? 'ok' : 'bad'}"><b>${rec.ok ? ico('i-check') + '正确' : ico('i-close') + '错误'}</b><span>${rec.ok ? '' : '正确答案：' + correctLetters(q)}</span></div>`;
   }
 
-  body.innerHTML = `<div class="qcard">
+  const previous=body.querySelector('.qcard');
+  const stable=previous?.dataset.question===String(q.id);
+  const y=stable?body.scrollTop:0;
+  const template=document.createElement('template');
+  template.innerHTML = `<div class="qcard" data-question="${esc(String(q.id))}">
     <div class="qmeta">
       <span class="tag">${QTYPE_LABEL[q.type] || q.type}</span>
       ${q.hot === 'main' ? '<span class="tag hot">重点</span>' : q.hot === 'backup' ? '<span class="tag warm">备选</span>' : ''}
@@ -567,9 +583,33 @@ function renderQuestion() {
     ${answered && (q.type === 'fill' || q.type === 'explain' || q.type === 'short') ? '' : ''}
   </div>`;
 
+  const fresh=template.content.firstElementChild;
+  if(stable && previous.querySelector('.opts') && fresh.querySelector('.opts')){
+    const opts=previous.querySelector('.opts');
+    const newOpts=fresh.querySelector('.opts');
+    const buttons=opts.querySelectorAll('.opt');
+    newOpts.querySelectorAll('.opt').forEach((next,i)=>{
+      const old=buttons[i];
+      old.className=next.className;old.disabled=next.disabled;
+      old.removeAttribute('aria-label');
+      old.querySelector('[data-elim]')?.remove();
+      if(next.querySelector('[data-elim]'))old.append(next.querySelector('[data-elim]'));
+    });
+    while(opts.nextSibling)opts.nextSibling.remove();
+    while(newOpts.nextSibling)previous.append(newOpts.nextSibling);
+    previous.querySelector('#q-fav').replaceWith(fresh.querySelector('#q-fav'));
+  }else body.replaceChildren(fresh);
   const nextBtn = $('#q-next');
   if (nextBtn) nextBtn.textContent = S.idx >= S.order.length - 1 ? '完成 →' : '下一题 →';
   bindQuestion(q, ans, showAnswer);
+  body.scrollTop=y;
+  if(stable){
+    const card=body.querySelector('.qcard');
+    card.style.animation='none';
+    for(const option of card.querySelectorAll('.hit,.missed,.bad')){
+      option.setAttribute('aria-label', (option.classList.contains('missed')?'漏选':option.classList.contains('bad')?'错选':'选对')+' '+option.textContent);
+    }
+  }
 }
 
 function isMultiCorrect(q, sel) {
@@ -743,7 +783,7 @@ function renderDone() {
   const used = (Number(S.spentMs) || 0) / 1000;
   $('#quiz-body').innerHTML = `<div class="qdone">
     <div class="pct ${pct >= 60 ? 'ok' : 'bad'}">${pct}%</div>
-    <p class="muted">${TYPES[S.type].label} · 正确率</p>
+    <p class="muted">${S.type==='linked'&&S.filter!=='all'?'专项练习':TYPES[S.type].label} · 正确率</p>
     <div class="stats">
       <span><b style="color:var(--ok)">${ok}</b>正确</span>
       <span><b style="color:var(--bad)">${bad}</b>错误</span>
@@ -756,7 +796,7 @@ function renderDone() {
       <button class="btn primary" id="d-again">再来一轮</button>
     </div>
   </div>`;
-  $('#d-back').onclick = () => App.go(`#/read/${archiveId}`);
+  $('#d-back').onclick = () => App.go(S.type==='linked'&&S.filter!=='all'?'#/practice/'+archiveId:`#/read/${archiveId}`);
   $('#d-again').onclick = () => {
     S.idx = 0;
     S.answers = {};
@@ -816,7 +856,10 @@ function openPanel() {
 
 /* ---------------------------------------------------------------- 键盘 */
 function onKey(e) {
-  if (!S || S.done) return;
+  if (!S || S.done || e.isComposing || e.keyCode===229 || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey ||
+      document.querySelector(':popover-open,#modal-root > *,#cmdk:not([hidden]),#drawer:not([hidden]),#side.show') ||
+      !window.getSelection().isCollapsed || e.target.closest?.('[contenteditable=true]') ||
+      (e.key==='Enter' && e.target.closest?.('button,a'))) return;
   if (e.target && e.target.closest && e.target.closest('input,textarea,select')) return;
   const q = currentQ();
   if (!q) return;
@@ -836,6 +879,7 @@ function onKey(e) {
   } else if (k === 'arrowleft') go(-1);
 }
 
+export function checkpoint() { if (S && !destroyed) saveSession(); }
 export function destroy() {
   window.removeEventListener('keydown', onKey);
   if (tickTimer) clearInterval(tickTimer);

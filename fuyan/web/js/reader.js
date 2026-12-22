@@ -6,6 +6,8 @@ import { bindDrawer, openDrawer, askWithSelection, closeDrawer, openChat, mergeD
 import { renderNoteMarkdown } from './note-format.js';
 
 import { mountFolio } from './folio.js';
+import {paint,preferences,enableFigures} from './reading-style.js';
+let releaseFigures;
 let folio;
 let iframe = null;
 let currentId = '';
@@ -76,14 +78,15 @@ export async function render(params, query) {
   // 记住最后一门课：退出后重开，「继续学习」才不会回到列表第一门
   try { localStorage.setItem('fuyan.lastArchive', id); } catch (_) {}
   const { manifest } = await App.loadArchive(id);
-  currentId = id;
   await App.loadUserData(id);
+  currentId = id;
   enteredAt = Date.now();
   lastSection = '';
   // 老数据里同一个词查过多次会叠出多条 AI 批注：进存档时合并一次
   await mergeDuplicateAiNotes().catch(() => {});
+  if(currentId!==id)return;
 
-  App.setCrumbs(`<a href="#/">存档库</a><span class="sep">/</span><b>${esc(manifest.title)}</b><span class="sep">·</span><span>${esc(manifest.subtitle || '')}</span>`);
+  App.setCrumbs(`<a href="#/">存档库</a><span class="sep">/</span><a href="#/course/${encodeURIComponent(id)}">${esc(manifest.title)}</a><span class="sep">·</span><span>${esc(manifest.subtitle || '')}</span>`);
   document.title = `${manifest.title} · 再捞我一下`;
 
   if (manifest.accent) {
@@ -100,7 +103,9 @@ export async function render(params, query) {
     <iframe id="reader-frame" title="${esc(manifest.title)}" src="/archive/${encodeURIComponent(id)}/content.html" style="opacity:1;visibility:visible"></iframe>
     <div id="reader-veil" style="position:absolute;inset:0;background:var(--bg);z-index:2"></div>
     <div class="reader-loading" id="reader-loading">正在载入内容…</div>
+    <div id="reader-type-panel" popover></div>
     <div class="reader-actions">
+      <button class="btn" id="reader-type" title="阅读排版" popovertarget="reader-type-panel">Aa</button>
       <button class="btn primary" id="reader-ai" title="问 DeepSeek（也可以先选中正文）"><svg class="ico" viewBox="0 0 16 16"><use href="#i-sparkle"/></svg>问 AI</button>
       <button class="btn" id="reader-bookmark" title="在当前位置加书签（左键标记跳转 · 右键删除）"><svg class="ico" viewBox="0 0 16 16"><use href="#i-bookmark"/></svg>书签</button>
     </div>
@@ -119,6 +124,9 @@ export async function render(params, query) {
     const w = iframe.contentWindow;
     const fy = w && w.__fuyan;
     if (!fy || !fy.api) return;
+    paint(w.document);
+    preferences($('#reader-type-panel'),fy,w);
+    releaseFigures=enableFigures(w.document);
     if (w.document.documentElement.dataset.reader === 'structured') {
       w.document.addEventListener('click', ev => {
         const button = ev.target.closest('button[data-practice]');
@@ -638,7 +646,9 @@ function showBubble(info) {
   const rect = iframe.getBoundingClientRect();
   const b = document.createElement('div');
   b.className = 'selbubble';
-  b.innerHTML = `<button data-b="note"><svg class="ico" viewBox="0 0 16 16"><use href="#i-pencil"/></svg>批注</button>
+  const matched=state.reader.fy.api.containingNote(info.anchor.start,info.anchor.end);
+  const existing=state.notes.find(n=>n.id===matched);
+  b.innerHTML = `<button data-b="highlight">${existing && existing.highlight!==false?'取消高亮':'高亮'}</button><button data-b="note"><svg class="ico" viewBox="0 0 16 16"><use href="#i-pencil"/></svg>批注</button>
     <button class="ai" data-b="ai"><svg class="ico" viewBox="0 0 16 16"><use href="#i-sparkle"/></svg>问 DeepSeek</button>
     <button data-b="find"><svg class="ico" viewBox="0 0 16 16"><use href="#i-search"/></svg>站内查</button>`;
   b.style.left = rect.left + info.rect.left + info.rect.width / 2 + 'px';
@@ -665,7 +675,24 @@ function showBubble(info) {
       const sel = pendingSel;
       hideBubble();
       if (!sel) return;
-      if (act === 'note') openNoteEditor(sel);
+      iframe.contentWindow.getSelection().removeAllRanges();
+      if (act==='highlight'){
+        const old=state.notes;
+        const hit=state.reader.fy.api.containingNote(sel.anchor.start,sel.anchor.end);
+        const existing=old.find(n=>n.id===hit);
+        const cid=currentId;
+        if(existing){
+          if(existing.highlight!==false && existing.kind!=='ai' && !existing.note?.trim() && !existing.messages?.length)
+            state.notes=old.filter(n=>n!==existing);
+          else state.notes=old.map(n=>n===existing?{...n,highlight:n.highlight===false,updatedAt:new Date().toISOString()}:n);
+        }else{
+          const now=new Date().toISOString();
+          state.notes=old.concat({id:'h_'+crypto.randomUUID(),kind:'note',anchor:sel.anchor,quote:sel.text,
+            block:sel.anchor.entry,note:'',highlight:true,section:state.reader.sectionTitle,createdAt:now,updatedAt:now});
+        }
+        refreshHighlights();
+        try{await persistNotes();}catch(err){if(cid===currentId){state.notes=old;refreshHighlights();}toast(err.message,'bad');}
+      }else if (act === 'note') openNoteEditor(sel);
       else if (act === 'ai') {
         const sec = state.reader ? state.reader.sectionTitle : '';
         askWithSelection({ text: sel.text, anchor: sel.anchor }, sec, () => {
@@ -915,11 +942,21 @@ async function flushProgress(patch) {
   } catch (_) {}
 }
 
+export function checkpoint() {
+  if(!currentId || !state.reader?.fy || !enteredAt || $('#reader-veil'))return;
+  rememberPosition();
+  const seconds=Math.floor((Date.now()-enteredAt)/1000);
+  enteredAt+=seconds*1000;
+  const stats=state.progress.stats ||= {};
+  stats.seconds=(stats.seconds||0)+seconds;
+  flushProgress({read:state.progress.read,stats});
+}
+
 export function destroy() {
   hideNotePreview();
   hideBubble();
   closeDrawer();
-  if (currentId) {
+  if (currentId && state.reader?.fy && !$('#reader-veil')) {
     // 先抓「此刻」的真实位置：state.progress 可能还停在 900ms 防抖之前
     if (state.reader && state.reader.fy && state.reader.fy.api) {
       if (!state.progress) state.progress = {};
@@ -946,6 +983,7 @@ export function destroy() {
     }
     api.putProgress(currentId, patch).catch(() => {});
   }
+  releaseFigures?.();releaseFigures=null;
   folio?.dispose();
   folio=null;
   state.reader = null;

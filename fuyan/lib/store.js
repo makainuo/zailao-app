@@ -329,6 +329,11 @@ async function saveProgress(id, data) {
   if (data && Object.prototype.hasOwnProperty.call(data, 'quiz')) {
     next.quiz = data.quiz || { records: {}, wrong: {}, fav: {} };
   }
+  // A missing key in a submitted mastery table is a deliberate unmark.
+  for (const scope of ['modules','naming']) {
+    const table = data?.[scope]?.mastered;
+    if (table && typeof table === 'object' && !Array.isArray(table)) next[scope].mastered = table;
+  }
   next.archiveId = id;
   next.updatedAt = nowISO();
   await writeJSON(userFile(id, 'progress.json'), next);

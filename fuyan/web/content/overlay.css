@@ -89,3 +89,12 @@ html[data-paper]:not([data-reader=structured]),html[data-paper]:not([data-reader
   --bg:#f7f2e7;--paper:#f7f2e7;--panel:#f9f5ec;--text:#373328;--ink:#373328;--muted:#67604f;--accent:#23634f;
   color:#373328!important;background:#f7f2e7!important;color-scheme:light
 }
+
+html[data-reader=structured] body{font-size:var(--reading-size,18px);font-family:var(--reading-face,system-ui);line-height:var(--reading-leading,1.85)}
+html[data-reader=structured] .review-board{max-width:var(--reading-width,1040px)}
+html[data-reader=structured] .study-entry .dual{line-height:inherit}
+html[data-reader=structured] .study-entry img{cursor:zoom-in}
+html[data-reader=structured] .study-entry .dual>input+label{line-height:2.25em}
+html:not([data-reader=structured]) body{font-size:var(--reading-size,17px);line-height:var(--reading-leading,1.8);font-family:var(--reading-face,system-ui)}
+html[data-reader=structured] .study-entry{overflow-wrap:anywhere}
+html[data-reader=structured] .compare{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}

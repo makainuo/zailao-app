@@ -222,11 +222,12 @@ export function mountFolio(w, fy, reader, id, selectSideHeading, onPosition) {
     if(value===paged) return;
     const entry=paged?active:atY(w.scrollY);
     const atStart=paged && current===0 && w.scrollY===0;
+    const point=fy.api.readingPoint();
     const top=entry.offsetTop-w.scrollY;
     pageEffect?.cancel();
     setMode(value);
     if (value) display(entry,false);
-    w.scrollTo(0,atStart || (top>0 && value) ? 0 : Math.max(0,entry.offsetTop-Math.min(65,top)));
+    w.scrollTo(0,fy.api.anchorY(point) ?? (atStart || (top>0 && value) ? 0 : Math.max(0,entry.offsetTop-Math.min(65,top))));
     if(!value) fy.host.onScrollProgress(w.scrollY/Math.max(1,fy.api.scrollMax()));
     modeMotion?.cancel();
     modeMotion=animate(entry,[{opacity:.45},{opacity:1}],215);
@@ -252,7 +253,7 @@ export function mountFolio(w, fy, reader, id, selectSideHeading, onPosition) {
       document.getElementById('btn-search').click();
       return;
     }
-    if (e.isComposing || document.querySelector(':popover-open,#side.show') || !paged || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if (e.isComposing || document.querySelector(':popover-open,dialog[open],#side.show') || !paged || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     if(e.key==='Escape' && !picker.hidden) {pop(false);browse.focus();return;}
     if(!picker.hidden || !['ArrowRight','ArrowLeft'].includes(e.key) ||
        e.target.closest?.('input,textarea,select,[contenteditable=true],[role=slider]') ||
@@ -265,6 +266,24 @@ export function mountFolio(w, fy, reader, id, selectSideHeading, onPosition) {
     scope.addEventListener('keydown',keydown,{signal});
     scope.addEventListener('pointerdown',e=>{if(!picker.hidden&&!picker.contains(e.target)&&!browse.contains(e.target))pop(false);},{signal});
   }
+  let reflow=null, settleTimer;
+  function capture(){
+    if(!reflow)reflow=fy.api.readingPoint();
+  }
+  function realign(){
+    if(!reflow)return;
+    const y=fy.api.anchorY(reflow);
+    if(y!=null)w.scrollTo(0,y);
+    clearTimeout(settleTimer);
+    settleTimer=setTimeout(()=>{reflow=null;onPosition();},390);
+  }
+  for(const name of ['btn-sidebar','side-resizer']){
+    const el=document.getElementById(name);
+    for(const ev of ['click','pointerdown','keydown'])el?.addEventListener(ev,()=>{capture();realign();},{signal,capture:true});
+  }
+  document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='\\'){capture();realign();}},{signal,capture:true});
+  w.addEventListener('resize',realign,{signal});
+  for(const ev of ['wheel','pointerdown'])doc.addEventListener(ev,()=>{reflow=null;},{signal,passive:true});
   fy.host.onEntry=node=>{if(paged)display(entryFor(node));scheduleAnswer();};
   const originalScroll=fy.host.onScrollProgress;
   fy.host.onScrollProgress=pct=>paged?progress():originalScroll(pct);
@@ -279,7 +298,7 @@ export function mountFolio(w, fy, reader, id, selectSideHeading, onPosition) {
         (section && entryFor(section)) || atY(target);
       const offset=entry.offsetTop-target>=60 ? null : target-entry.offsetTop;
       setMode(true);display(entry,false);ready=true;
-      return explicit || offset===null ? 0 :Math.min(fy.api.scrollMax(),Math.max(0,entry.offsetTop+offset));
+      return explicit ? 0 : fy.api.anchorY(saved) ?? (offset===null ? 0 :Math.min(fy.api.scrollMax(),Math.max(0,entry.offsetTop+offset)));
     },
     pct(){return paged?(current+w.scrollY/Math.max(1,fy.api.scrollMax()))/entries.length:null;},
     oldBookmark(y) {
@@ -287,6 +306,6 @@ export function mountFolio(w, fy, reader, id, selectSideHeading, onPosition) {
       setMode(false);const dest=atY(y),offset=y-dest.offsetTop;
       setMode(true);display(dest,false);return Math.max(0,dest.offsetTop+offset);
     },
-    dispose(){cancelAnimationFrame(answerFrame);clearTimeout(sideTimer);abort.abort();opening?.cancel();pageEffect?.cancel();},
+    dispose(){clearTimeout(settleTimer);cancelAnimationFrame(answerFrame);clearTimeout(sideTimer);abort.abort();opening?.cancel();pageEffect?.cancel();},
   };
 }

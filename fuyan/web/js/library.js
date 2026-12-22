@@ -57,13 +57,12 @@ const localUpdateButton = '<button class="tile-btn tile-update" type="button" hi
 function heroTile(m, index, progress, exam) {
   const color = subjectColor(m, index);
   const qTotal = (m.quiz && m.quiz.total) || 0;
-  const doneQ = progress && progress.quiz && progress.quiz.records ? Object.keys(progress.quiz.records).length : 0;
-  const readAnchor = progress && progress.read ? progress.read.anchor : '';
-  const readNav = (m.nav || []).find((n) => n.sectionId === readAnchor);
+  const doneQ=progress?.done || 0;
+  const readAnchor=progress?.last;
   const donePct = qTotal ? Math.min(100, Math.round(doneQ / qTotal * 100)) : 0;
-  const statusLine = `${readNav ? '上次读到《' + esc(readNav.title) + '》' : '准备开始阅读'}${qTotal ? ` · 已做 ${doneQ} / ${qTotal} 题` : ''}`;
+  const statusLine = `${readAnchor ? '上次读到《' + esc(readAnchor) + '》' : '准备开始阅读'}${qTotal ? ` · 已做 ${doneQ} / ${qTotal} 题` : ''}`;
 
-  return `<article class="arc tile tile-hero" data-id="${esc(m.id)}" data-color="${esc(color)}" data-title="${esc(m.title)}" tabindex="0" role="button" aria-label="继续学习 ${esc(m.title)}${examLabel(exam)}" style="--arc-accent:${esc(color)};--c:${esc(color)};">
+  return `<article class="arc tile tile-hero" data-id="${esc(m.id)}" data-color="${esc(color)}" data-title="${esc(m.title)}" tabindex="0" role="button" aria-label="进入课程 ${esc(m.title)}${examLabel(exam)}" style="--arc-accent:${esc(color)};--c:${esc(color)};">
     <div class="hero-copy">
       <div class="hero-top">
         <span class="hero-kicker">${readAnchor ? "继续学习" : "开始学习"}</span>
@@ -75,7 +74,7 @@ function heroTile(m, index, progress, exam) {
       <p class="hero-sub">${esc(m.subtitle || sourceLabel(m))}</p>
       <div class="hero-status">${statusLine}</div>
       <div class="hero-actions">
-        <span class="btn primary sm">${readAnchor ? "继续阅读" : "打开课程"} →</span>
+        <button type="button" class="btn primary sm" data-resume>${readAnchor ? "继续阅读" : "开始阅读"} →</button>
         ${qTotal ? `<button class="btn sm" type="button" data-quiz="${esc(m.id)}">刷题 · ${qTotal}</button>` : ''}
         <button class="btn sm ghost" type="button" data-more="${esc(m.id)}" title="更多操作"><svg class="ico" viewBox="0 0 16 16"><use href="#i-more"/></svg></button>
       </div>
@@ -222,22 +221,23 @@ function onlineCard(it, idx = 0) {
     </div>`;
 }
 
-function renderLibrarySide(archives, activeId) {
+export function renderLibrarySide(archives, activeId, screen='library') {
   const side = document.getElementById('side');
   if (!side) return;
   side.hidden = false;
-  const recent = archives.find((a) => a.id === activeId) || archives[0];
+
   const courses = archives.map((a, i) => `
-    <a href="#/read/${encodeURIComponent(a.id)}" class="course-shortcut" title="${esc(a.title)}" style="--c:${esc(subjectColor(a, i))};${artVar(a.id, a.title)}">
+    <a href="#/course/${encodeURIComponent(a.id)}" class="course-shortcut${screen==='course'&&a.id===activeId?' on':''}" title="${esc(a.title)}" style="--c:${esc(subjectColor(a, i))};${artVar(a.id, a.title)}">
       <span class="course-art"></span>
       <span class="t">${esc(a.title)}</span>
     </a>`).join('');
   side.innerHTML = `
     <div class="side-heading"><strong>再捞我一下</strong><small>学习空间</small></div>
-    <a href="#/" class="on" title="存档库"><svg class="ico" viewBox="0 0 16 16"><use href="#i-grid"/></svg>存档库<span class="n">${archives.length}</span></a>
-    ${recent ? `<a href="#/read/${encodeURIComponent(recent.id)}"><svg class="ico" viewBox="0 0 16 16"><use href="#i-clock"/></svg>最近学习</a>
-    <a href="#/notes/${encodeURIComponent(recent.id)}"><svg class="ico" viewBox="0 0 16 16"><use href="#i-pencil"/></svg>批注</a>` : ''}
-    <a href="#/settings"><svg class="ico" viewBox="0 0 16 16"><use href="#i-sliders"/></svg>设置</a>
+    <a href="#/" class="${screen==='library'?'on':''}" title="我的课程"><svg class="ico" viewBox="0 0 16 16"><use href="#i-grid"/></svg>我的课程<span class="n">${archives.length}</span></a>
+    <a href="#/practice" title="专项练习" class="${screen==='practice'?'on':''}"><svg class="ico" viewBox="0 0 16 16"><use href="#i-list"/></svg>专项练习</a>
+    <a href="#/records" title="学习记录" class="${screen==='records'?'on':''}"><svg class="ico" viewBox="0 0 16 16"><use href="#i-clock"/></svg>学习记录</a>
+    <a href="#/annotations" class="${screen==='annotations'?'on':''}" title="我的批注"><svg class="ico" viewBox="0 0 16 16"><use href="#i-pencil"/></svg>我的批注</a>
+    <a href="#/settings" title="设置"><svg class="ico" viewBox="0 0 16 16"><use href="#i-sliders"/></svg>设置</a>
     ${courses ? `<div class="grp">课程</div>${courses}` : ''}
     <div class="side-foot">本地存储 · v${esc(state.version || '')}</div>`;
 }
@@ -256,7 +256,7 @@ export async function render({ tab = 'local' } = {}) {
   const recent = archives.find((a) => a.id === recentId) || archives[0];
   let progress = null;
   if (recent) {
-    try { progress = (await api.getProgress(recent.id)).progress; } catch (_) {}
+    try { progress = await api.study(recent.id); } catch (_) {}
   }
   if (seq !== renderId) return;
   const totalQ = archives.reduce((n, a) => n + ((a.quiz && a.quiz.total) || 0), 0);
@@ -455,11 +455,15 @@ function bindCatalogDownload(entry, buttons) {
     void pending.then(() => setBusy(false));
   }
   for (const button of buttons) {
-    button.onclick = (e) => {
+    button.onclick = async (e) => {
       e.stopPropagation();
-      if (catalogDownloads.has(entry.id)) return;
+      if (catalogDownloads.has(entry.id) || !entry.version) return;
+      const previous=entry.localVersion ?? null;
+      const expected={id:entry.id,version:entry.version,previous};
+      if (previous && !await confirmDialog(update?'更新课程？':'重新下载课程？',
+        '「'+entry.title+'」 v'+previous+' → v'+entry.version+'。替换前将备份课程，学习记录与批注保留。',{okText:update?'更新':'重新下载'})) return;
+      if (catalogDownloads.has(entry.id) || !button.isConnected) return;
       setBusy(true);
-      const expected = update ? { id: entry.id, version: entry.version } : undefined;
       const download = api.importUrl(entry.url, expected)
         .then(async (res) => {
           await App.reloadArchives();
@@ -550,10 +554,12 @@ function bindArcToggles(root) {
 function bindCards(root) {
   bindArcToggles(root);
   root.querySelectorAll('.arc.tile[data-id]').forEach((tile) => {
+    const resume=tile.querySelector('[data-resume]');
+    if(resume)resume.onclick=()=>App.go('#/read/'+encodeURIComponent(tile.dataset.id));
     const launch = () => {
       const id = tile.dataset.id;
       if (!id) return;
-      App.expandTo(tile, `#/read/${encodeURIComponent(id)}`, {
+      App.expandTo(tile, `#/course/${encodeURIComponent(id)}`, {
         id,
         title: tile.dataset.title || '',
         color: tile.dataset.color || '',

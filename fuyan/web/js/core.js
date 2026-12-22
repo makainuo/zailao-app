@@ -263,7 +263,7 @@ export function applyTheme(theme) {
   } catch (_) {}
   try {
     if (window.chrome && window.chrome.webview) {
-      window.chrome.webview.postMessage({ type: 'theme', theme: t==='dark'?'dark':'light' });
+      window.chrome.webview.postMessage({ type: 'theme', theme: t });
     }
   } catch (_) {}
 }

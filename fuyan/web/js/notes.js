@@ -13,7 +13,7 @@ export async function render(params) {
   if (!id) return App.go('#/');
   const { manifest } = await App.loadArchive(id);
   await App.loadUserData(id);
-  App.setCrumbs(`<a href="#/">存档库</a><span class="sep">/</span><a href="#/read/${esc(id)}">${esc(manifest.title)}</a><span class="sep">/</span><b>批注</b>`);
+  App.setCrumbs(`<a href="#/">存档库</a><span class="sep">/</span><a href="#/course/${esc(id)}">${esc(manifest.title)}</a><span class="sep">/</span><b>批注</b>`);
   App.renderSide(manifest, '');
   document.title = `批注 · ${manifest.title} · 再捞我一下`;
 
@@ -22,7 +22,7 @@ export async function render(params) {
   main.innerHTML = `<div class="wrap">
     <div class="lib-hero" style="padding-bottom:6px">
       <h1>批注 · ${esc(manifest.title)}</h1>
-      <p>正文里选中文字就能加批注或问 DeepSeek；批注始终贴在原文位置。这里可以统一查看、定位、删除。</p>
+      <p>选中文字即可高亮、批注或提问。点击标记可以定位原文。</p>
     </div>
     <div class="notes-head">
       <div class="chips" id="n-filter">

@@ -103,8 +103,12 @@ async function importArchive(src, { mode = 'replace', expected } = {}) {
       if (replaced && mode !== 'replace') throw new Error('同名存档已存在：' + id);
       if (expected) {
         const local = await store.readJSON(path.join(target, 'manifest.json'), null);
-        if (!local) throw new Error('本地存档已移除，请刷新后重试');
-        if (cmpVersion(manifest.version, local.version) <= 0) throw new Error('本地存档已是当前版本或更新版本，请刷新列表');
+        const pinned = Object.hasOwn(expected,'previous');
+        if (pinned && (local?.version ?? null) !== expected.previous)
+          throw new Error('下载期间本地版本已变化，已中止替换，请刷新后重试');
+        if (!pinned && !local) throw new Error('本地存档已移除，请刷新后重试');
+        if (local && cmpVersion(manifest.version,local.version) < (pinned ? 0 : 1))
+          throw new Error('本地存档已是当前版本或更新版本，请刷新列表');
       }
 
       stageDir = await fsp.mkdtemp(path.join(store.TMP_DIR, 'archive-stage-'));
@@ -115,7 +119,9 @@ async function importArchive(src, { mode = 'replace', expected } = {}) {
       const previous = path.join(stageDir, 'previous');
       if (replaced) {
         // 用户进度和批注独立存放，覆盖课程内容前也保留一份快照。
-        try { await backupLib.snapshotArchive(id, 'import'); } catch (e) { console.warn('[archive] 备份失败：', e.message); }
+        try {
+          if (!await backupLib.snapshotArchive(id, 'import')) throw new Error('未生成快照');
+        } catch (e) { throw new Error('备份失败，已保留原课程：' + e.message); }
         await fsp.rename(target, previous);
       }
       try {

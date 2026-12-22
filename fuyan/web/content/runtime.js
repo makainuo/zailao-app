@@ -197,10 +197,11 @@
       const r = rangeOf(start, end);
       if (!r) { it._orphan = true; continue; }
       noteRanges.push({ id: it.id, start, end, range: r });
-      if (it.kind === 'ai') HL.ai.add(r);
-      else if (it.highlight === false && it.note) HL.memo.add(r);
+      if (it.highlight===false) HL.memo.add(r);
+      else if (it.kind === 'ai') HL.ai.add(r);
       else HL.note.add(r);
     }
+    noteRanges.sort((a,b)=>(a.end-a.start)-(b.end-b.start));
     if (state.activeNote) {
       const match = noteRanges.find(x => x.id === state.activeNote);
       if (match) HL.active.add(match.range);
@@ -615,7 +616,44 @@
   }
 
   /* -------------------------------------------------------------- 对外 API */
+  function visibleText(entry) {
+    if(!entry || window.scrollY<3 || entry.getBoundingClientRect().top>=60)return null;
+    const y=Math.min(160,Math.round(innerHeight*.44));
+    for(const dy of [0,18,-19,38]) {
+      const r=doc.caretRangeFromPoint?.(innerWidth*.46,y+dy);
+      const node=r?.startContainer;
+      if(node?.nodeType!==3 || !entry.contains(node) || !node.nodeValue.trim() ||
+         node.parentElement.closest('button,label,summary,footer'))continue;
+      const rect=r.getBoundingClientRect();
+      if(!rect.height || Math.abs(rect.top-y)>75)continue;
+      const offset=offsetOf(node,r.startOffset,'start');
+      const start=Math.max(0,offset-18);
+      return {start,quote:proj().text.slice(start,offset+22),delta:offset-start,y:rect.top};
+    }
+    return null;
+  }
+  function anchorY(point) {
+    const a=point?.text;
+    if(!a?.quote || !Number.isFinite(a.y))return null;
+    const p=proj(), entry=doc.getElementById(point.entry);
+    if(!entry)return null;
+    let pos=p.text.indexOf(a.quote),best=null,dist=Infinity;
+    while(pos>=0){
+      const n=pointAt(pos+a.delta);
+      if(n && entry.contains(n.node) && Math.abs(pos-a.start)<dist){
+        const r=doc.createRange();
+        r.setStart(n.node,n.offset);r.collapse(true);
+        const box=r.getBoundingClientRect();
+        if(box.height){best=window.scrollY+box.top-a.y;dist=Math.abs(pos-a.start);}
+      }
+      if(!dist)break;
+      pos=p.text.indexOf(a.quote,pos+1);
+    }
+    return best==null?null:Math.max(0,best);
+  }
   const api = {
+    anchorY,
+    containingNote(start,end){return noteRanges.find(x=>x.start<=start && x.end>=end)?.id;},
     selectCourseSection(id) {
       const element = sectionEl(id) || doc.querySelector('[data-course-view]');
       if (!element?.closest('[data-course-view]')) return '';
@@ -742,7 +780,7 @@
       const entry = doc.querySelector('.page-live') || doc.elementFromPoint(window.innerWidth/2, 72)?.closest('.study-entry');
       if (!entry) return null;
       return {
-        entry: entry.id, offset: Math.round(window.scrollY-entry.offsetTop),
+        entry: entry.id, text:visibleText(entry), offset: Math.round(window.scrollY-entry.offsetTop),
         exam: [...entry.querySelectorAll('.q-e:checked')].map(node => node.id),
         opened: [...entry.querySelectorAll('details')].flatMap((node,i) => node.open ? [node.id || i] : []),
       };
@@ -760,7 +798,7 @@
         node.open = !!point.opened?.includes?.(node.id || i);
       });
       const box = entry.getBoundingClientRect();
-      return Math.max(0,window.scrollY + box.top + Math.min(point.offset,Math.max(0,box.height-48)));
+      return anchorY(point) ?? Math.max(0,window.scrollY + box.top + Math.min(point.offset,Math.max(0,box.height-48)));
     },
     scrollTop() { return window.scrollY; },
     scrollMax() { return Math.max(0, doc.documentElement.scrollHeight - window.innerHeight); },

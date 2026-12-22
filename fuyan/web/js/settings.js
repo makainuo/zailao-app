@@ -3,6 +3,7 @@ import { state, $, esc, toast, confirmDialog } from './core.js';
 import { api } from './api.js';
 import { App } from './app.js';
 
+import { preferences } from './reading-style.js';
 let cfg = null;
 
 export async function render() {
@@ -109,18 +110,26 @@ export async function render() {
     </div>
   </div>`;
 
-  // 宽屏两列：左（DeepSeek / 数据与备份 / 各存档进度），右（在线 / 更新 / 关于）
-  const grid = main.querySelector('.set-grid');
-  if (grid) {
-    const cards = [...grid.children];
-    const left = document.createElement('div');
-    left.className = 'set-col';
-    const right = document.createElement('div');
-    right.className = 'set-col';
-    const leftIdx = new Set([0, 3, 4]);
-    cards.forEach((c, i) => (leftIdx.has(i) ? left : right).appendChild(c));
-    grid.append(left, right);
-  }
+  const grid=main.querySelector('.set-grid');
+  const cards=[...grid.children];
+  grid.classList.add('preferences');
+  grid.innerHTML='<nav class="settings-nav"><button>通用</button><button>数据与备份</button><button>在线与更新</button></nav>';
+  const panels=[[0],[3,4],[1,2,5]].map((indices,i)=>{
+    const page=document.createElement('div');
+    page.className='set-col';
+    if(!i){
+      page.innerHTML='<div id="type-settings" class="card"></div>';
+      preferences(page.firstElementChild);
+    }
+    for(const j of indices)if(cards[j])page.appendChild(cards[j]);
+    grid.appendChild(page);
+    return page;
+  });
+  const buttons=[...grid.querySelectorAll('.settings-nav button')];
+  buttons.forEach((btn,i)=>btn.onclick=()=>panels.forEach((page,n)=>{
+    page.hidden=n!==i;buttons[n].setAttribute('aria-pressed',String(n===i));
+  }));
+  buttons[0].click();
 
   bindAi(r);
   bindCatalog();
@@ -335,6 +344,7 @@ function bindData() {
   $('#app-quit').onclick = async () => {
     const ok = await confirmDialog('退出再捞我一下？', '会关闭本地服务；重新使用请再双击桌面上的「再捞我一下」。', { okText: '退出' });
     if (!ok) return;
+    if(window.chrome?.webview){window.chrome.webview.postMessage({type:'request-quit'});return;}
     try { await api.quit(); } catch (_) {}
     document.body.innerHTML = '<div style="display:grid;place-items:center;height:100vh;color:#6b7280;font-family:system-ui">再捞我一下已退出，可以关闭这个窗口了。</div>';
   };

@@ -1,7 +1,7 @@
 {
-  "version": "0.5.0-preview.3",
+  "version": "0.5.0-preview.4",
   "update": 19,
-  "notes": "本地预览，全局类纸外观、课程首页与目录改版、常驻双版切换。",
+  "notes": "本地预览，新增课程主页、专项练习、学习记录、阅读偏好和插图查看。",
   "url": "",
   "capabilities": [
     "lesson-navigation",
