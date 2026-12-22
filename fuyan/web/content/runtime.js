@@ -546,6 +546,7 @@
   function activateCourseView(element) {
     if (!element) return;
     if (structured) {
+      hostCall('onEntry',element);
       for (let parent = element; parent; parent = parent.parentElement) {
         if (parent.matches('details')) parent.open = true;
         if (parent.matches('.dual > .exam,.dual > .teach')) {
@@ -565,6 +566,8 @@
 
   function currentSection() {
     if (!state.sections.length) return '';
+    if (structured && doc.documentElement.classList.contains('paged'))
+      return doc.querySelector('section.chapter-live')?.id || '';
     const top = window.scrollY + 110;
     let cur = state.sections[0].id;
     for (const s of state.sections) {
@@ -623,6 +626,10 @@
       const el = sectionEl(id);
       if (!el) return false;
       activateCourseView(el);
+      if (el.matches('.chapter-live,.page-live')) {
+        window.scrollTo(0,0);
+        return true;
+      }
       if (el.classList.contains('workspace-section')) {
         el.scrollIntoView({ block: 'start', behavior: 'auto' });
         return true;
@@ -635,6 +642,10 @@
       const el = doc.getElementById(id);
       if (!el) return false;
       activateCourseView(el);
+      if (el.matches('.page-live > h3,.page-live,.chapter-live')) {
+        window.scrollTo(0,0);
+        return true;
+      }
       el.scrollIntoView({ block: 'start', behavior: 'auto' });
       el.classList.add('fy-flash');
       setTimeout(() => el.classList.remove('fy-flash'), 1600);
@@ -727,10 +738,10 @@
     },
     readingPoint() {
       if (!structured) return null;
-      const entry = doc.elementFromPoint(window.innerWidth/2, 72)?.closest('.study-entry');
+      const entry = doc.querySelector('.page-live') || doc.elementFromPoint(window.innerWidth/2, 72)?.closest('.study-entry');
       if (!entry) return null;
       return {
-        entry: entry.id, offset: Math.round(-entry.getBoundingClientRect().top),
+        entry: entry.id, offset: Math.round(window.scrollY-entry.offsetTop),
         exam: [...entry.querySelectorAll('.q-e:checked')].map(node => node.id),
         opened: [...entry.querySelectorAll('details')].flatMap((node,i) => node.open ? [node.id || i] : []),
       };
@@ -739,6 +750,7 @@
       if (!structured || !point?.entry || !Number.isFinite(point.offset)) return null;
       const entry = doc.getElementById(point.entry);
       if (!entry?.matches('.study-entry')) return null;
+      hostCall('onEntry',entry);
       entry.querySelectorAll('.dual > .q-e').forEach(node => {
         if (point.exam?.includes?.(node.id)) node.checked = true;
         else node.parentElement.querySelector(':scope > .q-t').checked = true;
@@ -823,7 +835,8 @@
       if (!target || event.ctrlKey || event.metaKey || event.shiftKey) return;
       event.preventDefault();
       activateCourseView(target);
-      target.scrollIntoView({ block: 'start' });
+      if (target.matches('.page-live,.chapter-live')) window.scrollTo(0,0);
+      else target.scrollIntoView({ block: 'start' });
     });
     doc.addEventListener('pointermove', trackNoteHover, { passive: true });
     doc.documentElement.addEventListener('pointerleave', clearNoteHover);

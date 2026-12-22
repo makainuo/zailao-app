@@ -1,7 +1,7 @@
 {
-  "version": "0.5.0-preview.1",
+  "version": "0.5.0-preview.2",
   "update": 19,
-  "notes": "本地预览，支持双端课程、按条目恢复、原文关联练习和类纸阅读。",
+  "notes": "本地预览，支持逐条和连续阅读、悬浮玻璃底栏、方向键翻页与关联练习。",
   "url": "",
   "capabilities": [
     "lesson-navigation",

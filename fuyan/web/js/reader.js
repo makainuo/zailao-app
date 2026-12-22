@@ -5,6 +5,8 @@ import { App } from './app.js';
 import { bindDrawer, openDrawer, askWithSelection, closeDrawer, openChat, mergeDuplicateAiNotes } from './ai.js';
 import { renderNoteMarkdown } from './note-format.js';
 
+import { mountFolio } from './folio.js';
+let folio;
 let iframe = null;
 let currentId = '';
 let bubble = null;
@@ -54,7 +56,7 @@ function rememberPosition() {
   if (!api) return;
   if (!state.progress) state.progress = {};
   const y = api.scrollTop ? api.scrollTop() : 0;
-  const anchor = (state.progress.read && state.progress.read.anchor) || lastSection || '';
+  const anchor = api.currentSection?.() || lastSection || state.progress.read?.anchor || '';
   const desktop = api.readingPoint?.() || null;
   const offset = sectionOffset(anchor,y);
   state.progress.read = { ...(state.progress.read || {}), anchor, offset, scrollY:y, desktop };
@@ -152,7 +154,7 @@ export async function render(params, query) {
       fy,
       goto(sectionId) {
         if (!fy.api.goto(sectionId)) return;
-        selectSideHeading();
+        if (!w.document.documentElement.classList.contains('paged')) selectSideHeading();
         App.markSideActive(sectionId);
         state.reader.sectionTitle = titleOfSection(manifest, sectionId);
       },
@@ -270,6 +272,12 @@ export async function render(params, query) {
 
     if (!wantSection && !wantEl && !wantQ && !wantNote)
       target = fy.api.resumePoint?.(read.desktop) ?? target;
+    folio = mountFolio(w, fy, iframe, id, selectSideHeading, () => {
+      if (restoring || iframe?.contentWindow !== w) return;
+      rememberPosition();
+      saveProgressSoon();
+    });
+    if (folio) target = folio.start(read,target,wantSection || wantEl || wantQ || wantNote);
     const startedAt = Date.now();
     const DEADLINE = 3000;
     let finished = false;
@@ -377,7 +385,7 @@ export async function render(params, query) {
         return;
       }
       // 没记到像素位置时，用章节锚点兜底（不要再 scrollToY(0) 把 goto 覆盖掉）
-      if (target <= 40) {
+      if (target <= 40 && !w.document.documentElement.classList.contains('paged')) {
         if (read.anchor) { try { fy.api.goto(read.anchor); } catch (_) {} }
         else fy.api.scrollToY(0);
         requestAnimationFrame(() => finish({ save: false }));
@@ -474,7 +482,9 @@ function buildSideToc(items) {
     App.setSideDisclosure(a, sub, false);
     a.addEventListener('click', (e) => {
       e.preventDefault();
-      App.setSideDisclosure(a, sub, sub.inert);
+      const opening = sub.inert;
+      App.setSideDisclosure(a, sub, opening);
+      if (opening && folio?.pct()!=null && sid!==state.reader?.fy.api.currentSection()) state.reader?.goto(sid);
     });
     sub.querySelectorAll('.side-sub-item').forEach((b) => {
       b.onclick = (e) => {
@@ -489,7 +499,7 @@ function buildSideToc(items) {
           if (!reader.fy.api.gotoElement(el)) return;
           App.markSideActive(sid);
         }
-        selectSideHeading(b);
+        if (el || folio?.pct()==null) selectSideHeading(b);
       };
     });
   });
@@ -527,7 +537,8 @@ function renderBookmarks() {
       ev.preventDefault();
       ev.stopPropagation();
       const fy = state.reader && state.reader.fy;
-      if (fy?.api?.scrollToY) fy.api.scrollToY(fy.api.resumePoint?.(bm.desktop) ?? Math.max(0, Number(bm.y) || 0));
+      const y=Math.max(0,Number(bm.y)||0);
+      if (fy?.api?.scrollToY) fy.api.scrollToY(fy.api.resumePoint?.(bm.desktop) ?? folio?.oldBookmark(y) ?? y);
       el.classList.add('active');
       setTimeout(() => el.classList.remove('active'), 700);
     };
@@ -549,17 +560,19 @@ function addBookmark() {
   if (!fy || !fy.api) return;
   const y = fy.api.scrollTop ? fy.api.scrollTop() : 0;
   const max = fy.api.scrollMax ? fy.api.scrollMax() : 1;
-  const pct = max > 0 ? Math.min(1, y / max) : 0;
+  const pct = folio?.pct() ?? (max > 0 ? Math.min(1, y / max) : 0);
   const list = [...bookmarkList()];
-  if (list.some((b) => Math.abs((Number(b.y) || 0) - y) < 12)) {
+  const point=fy.api.readingPoint?.();
+  if (list.some((b) => point && b.desktop ? point.entry===b.desktop.entry && Math.abs(point.offset-b.desktop.offset)<12 :
+    !point && !b.desktop && Math.abs((Number(b.y) || 0) - y) < 12)) {
     toast('这个位置已经有书签了');
     return;
   }
-  const section = (state.reader && state.reader.sectionTitle) || titleOfSection(state.reader.manifest, lastSection) || '';
+  const section = (point && iframe.contentDocument.getElementById(point.entry)?.querySelector('h3')?.textContent) || (state.reader && state.reader.sectionTitle) || titleOfSection(state.reader.manifest, lastSection) || '';
   list.push({
     id: 'bm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
     y,
-    desktop: fy.api.readingPoint?.() || null,
+    desktop: point || null,
     pct,
     section,
     at: new Date().toISOString(),
@@ -951,6 +964,8 @@ export function destroy() {
     }
     api.putProgress(currentId, patch).catch(() => {});
   }
+  folio?.dispose();
+  folio=null;
   state.reader = null;
   iframe = null;
   currentId = '';

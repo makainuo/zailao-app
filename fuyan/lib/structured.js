@@ -126,7 +126,7 @@ function render(manifest, data) {
     });
     const menu = items.length > 1 ? '<nav class="entry-index" aria-label="' + esc(g.title) + '目录">' +
       items.map(({key,block,badge}) => link(key,badge,block.title)).join('') + '</nav>' : '';
-    const intro = body(g.intro || []);
+    const intro = g.intro?.length ? '<div class="chapter-lead">' + body(g.intro) + '</div>' : '';
     const content = items.map(({key,block,badge}) => {
       const heading = '<h3><b class="entry-no">' + esc(badge) + '</b> ' + esc(block.title) + '</h3>';
       const count = Array.isArray(block.questions) ? block.questions.length : 0;

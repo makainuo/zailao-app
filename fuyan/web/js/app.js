@@ -723,3 +723,30 @@ boot().catch((e) => {
       <div class="boot-tip">${esc(e.message || e)}<br>可以关掉窗口重新打开；若仍失败请查看数据目录里的 native.log。</div>`;
   }
 });
+
+// A single pointer sample per frame, scoped to the glass under the cursor.
+const followLight = matchMedia('(hover:hover) and (prefers-reduced-motion:no-preference)');
+let lightFrame, lit;
+document.addEventListener('pointerout', e=>{
+  if (!lit || lit.contains(e.relatedTarget)) return;
+  lit.style.removeProperty('--mx');
+  lit.style.removeProperty('--my');
+  lit=null;
+});
+document.addEventListener('pointermove', e=>{
+  if(!followLight.matches || e.pointerType==='touch') return;
+  const surface=e.target.closest('.arc.tile,.lens,.has-folio .reader-actions');
+  if(!surface && !lit) return;
+  cancelAnimationFrame(lightFrame);
+  lightFrame=requestAnimationFrame(()=>{
+    if(lit && lit!==surface){
+      lit.style.removeProperty('--mx');
+      lit.style.removeProperty('--my');
+    }
+    lit=surface;
+    if(!lit) return;
+    const rect=lit.getBoundingClientRect();
+    lit.style.setProperty('--mx',(e.clientX-rect.left)+'px');
+    lit.style.setProperty('--my',(e.clientY-rect.top)+'px');
+  });
+},{passive:true});

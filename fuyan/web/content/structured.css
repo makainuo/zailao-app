@@ -100,3 +100,48 @@ html[data-paper] .dual>input:checked+label,html[data-paper] .study-entry .entry-
   .book-index,.entry-index { grid-template-columns:1fr }
 }
 @media(prefers-reduced-motion:reduce){.review-board *{transition:none!important;animation:none!important}}
+
+/* Page mode changes layout only. Search, notes and IDs share the continuous DOM. */
+html[data-reader=structured] .review-board{padding-top:76px}
+html.paged{overflow-x:hidden;scrollbar-gutter:stable;scroll-padding:72px 0 100px}
+.paged .review-board{padding-bottom:124px;max-width:1060px}
+.paged .review-board>h1,.paged .book-index,.paged .course-index,
+.paged .review-board>section:not(.chapter-live),.paged .chapter-title,.paged .entry-index,
+.paged .chapter-live>.study-entry:not(.page-live),.paged .page-live>footer,
+.paged .chapter-live:has(>.study-entry ~ .page-live)>.chapter-lead{display:none}
+.paged .chapter-live>.page-live{padding:0;border:0}
+.paged .page-live>h3{
+  background:transparent;padding:0 0 18px;margin:0 0 20px;
+  font-size:clamp(22px,2.55vw,29px);line-height:1.42;letter-spacing:.01em;
+  border-radius:0;border-bottom:1px solid var(--rule)
+}
+.paged .page-live .entry-no{font-size:.78em;border-radius:13px;box-shadow:inset 0 1px 1px #ffffff54,0 4px 10px #2352ac1a}
+.paged .page-live .key{border-radius:18px;padding:19px 23px}
+.paged .chapter-lead{color:var(--muted);font-size:.91em}
+html[data-reader=structured] .study-entry .dual{position:relative;--segment:min(7.3em,46%);isolation:isolate}
+html[data-reader=structured] .dual::before,html[data-reader=structured] .dual::after{
+  content:"";position:absolute;top:0;left:0;width:var(--segment);height:2.25em;
+  border-radius:40px;z-index:-1;pointer-events:none
+}
+html[data-reader=structured] .dual::before{
+  width:calc(2 * var(--segment));background:var(--chip);box-shadow:0 0 0 4px var(--chip)
+}
+html[data-reader=structured] .dual::after{
+  background:var(--link);box-shadow:inset 0 1px 1px #ffffff48,0 2px 7px #17295324;
+  transition:transform .34s cubic-bezier(.2,.85,.26,1.17)
+}
+html[data-reader=structured] .dual:has(>.q-e:checked)::after{transform:translateX(100%)}
+html[data-reader=structured] .study-entry .dual>input+label{
+  width:var(--segment);text-align:center;height:2.25em;line-height:2.25em;
+  margin:0 0 .65em;padding:0;background:none;box-shadow:none;font-size:1em;
+  color:var(--muted);transition:color .2s;vertical-align:top
+}
+html[data-reader=structured] .dual>label::first-line{font-size:.9em}
+html[data-reader=structured] .study-entry .dual>input:checked+label{color:var(--paper,#fff)}
+html[data-reader=structured] .dual>input:focus-visible+label{outline:2px solid var(--link);outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){
+  html[data-reader=structured] .dual>.teach,html[data-reader=structured] .dual>.exam,
+  .paged details[open] > :not(summary){animation:revealAnswer .24s cubic-bezier(.2,.8,.2,1)}
+}
+@media(prefers-reduced-motion:reduce){html[data-reader=structured] .dual::after{transition:none}}
+@keyframes revealAnswer{from{opacity:.25;transform:translateY(6px)}}
