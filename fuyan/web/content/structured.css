@@ -145,3 +145,21 @@ html[data-reader=structured] .dual>input:focus-visible+label{outline:2px solid v
 }
 @media(prefers-reduced-motion:reduce){html[data-reader=structured] .dual::after{transition:none}}
 @keyframes revealAnswer{from{opacity:.25;transform:translateY(6px)}}
+
+/* Single-answer entries are controlled from the stationary reader toolbar. */
+.dual.toolbar-active::before,.dual.toolbar-active::after,
+.dual.toolbar-active > :is(input,label){visibility:hidden}
+.paged .page-live > .dual.pinned-answer::before,
+.paged .page-live > .dual.pinned-answer::after,
+.paged .page-live > .dual.pinned-answer > :is(input,label){display:none}
+@media(max-width:631px){
+  .paged .review-board:has(.page-live>.dual.pinned-answer){padding-top:108px}
+}
+html[data-reader=structured] .study-entry .entry-no,html[data-reader=structured] .chapter-title>b{
+  color:var(--paper,#fff);background:var(--link)
+}
+html[data-paper] .study-entry .key{background:#e0eadc}
+html[data-paper] .study-entry .trap-box{background:#efe1d2}
+html[data-paper] .study-entry .clue-box{background:#e3ebe1}
+html[data-reader=structured] .page-live>h3{font-size:clamp(22px,2.45vw,30px);font-weight:740}
+html[data-reader=structured] .page-live .dual{line-height:1.9}

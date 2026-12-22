@@ -669,6 +669,7 @@
     setTheme(t) {
       const dark = t === 'dark';
       doc.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      doc.documentElement.toggleAttribute('data-paper',t==='paper');
       doc.documentElement.style.colorScheme = dark ? 'dark' : 'light';
     },
     focusNote(id) {

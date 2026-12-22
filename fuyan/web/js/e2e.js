@@ -703,9 +703,11 @@ async function scenarioTheme() {
   await goto('#/read/infectious');
   const w = await getReader();
   await sleep(400);
+  const originalTheme = localStorage.getItem('fuyan.theme') || 'auto';
   const wasDark = document.documentElement.dataset.theme === 'dark';
   if (!wasDark) {
     $('#btn-theme').click();
+    $('#appearance [data-choice=dark]').click();
     await sleep(350);
   }
   ok('主题: 外壳已切深色', document.documentElement.dataset.theme === 'dark');
@@ -716,6 +718,7 @@ async function scenarioTheme() {
   ok('主题: 正文背景变深', lum < 80, 'bg=' + bg);
   if (!wasDark) {
     $('#btn-theme').click();
+    $('#appearance [data-choice='+originalTheme+']').click();
     await sleep(350);
     ok('主题: 能切回浅色', w.document.documentElement.dataset.theme !== 'dark', 'iframe=' + w.document.documentElement.dataset.theme);
   }

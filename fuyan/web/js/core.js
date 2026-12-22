@@ -245,12 +245,17 @@ export function applyTheme(theme) {
     : theme;
   document.documentElement.dataset.theme = t;
   // 让原生控件（滚动条、输入框、下拉）跟着一起变，不然深色页面里仍是亮控件
-  document.documentElement.style.colorScheme = t;
+  document.documentElement.style.colorScheme = t==='dark'?'dark':'light';
   state.theme = t;
   const btn = $('#btn-theme');
   if (btn) {
-    btn.innerHTML = '<svg class="ico" viewBox="0 0 16 16"><use href="#i-theme"/></svg>';
-    btn.title = t === 'dark' ? '切换到浅色外观' : '切换到深色外观';
+    const label = {light:'日间',dark:'夜间',paper:'类纸',auto:'跟随系统'}[theme];
+    btn.innerHTML = '<svg class="ico" viewBox="0 0 16 16"><use href="#i-theme"/></svg><em>'+label+'</em>';
+    btn.title = '切换外观 · ' + label;
+    btn.setAttribute('aria-label',btn.title);
+    document.querySelectorAll('#appearance [data-choice]').forEach(el=>{
+      el.setAttribute('aria-pressed',String(el.dataset.choice===theme));
+    });
   }
   // 通知阅读器把主题同步进 iframe（存档内容里也有 [data-theme="dark"]）
   try {
@@ -258,7 +263,7 @@ export function applyTheme(theme) {
   } catch (_) {}
   try {
     if (window.chrome && window.chrome.webview) {
-      window.chrome.webview.postMessage({ type: 'theme', theme: t });
+      window.chrome.webview.postMessage({ type: 'theme', theme: t==='dark'?'dark':'light' });
     }
   } catch (_) {}
 }
@@ -280,8 +285,8 @@ export function bindSystemTheme() {
 
 let activeThemeTransition = null;
 
-export function toggleTheme(ev) {
-  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+export function toggleTheme(ev, next) {
+  if (!['light','paper','dark','auto'].includes(next)) return;
   const commit = () => {
     applyTheme(next);
     try { localStorage.setItem('fuyan.theme', next); } catch (_) {}

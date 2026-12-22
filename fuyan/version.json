@@ -1,7 +1,7 @@
 {
-  "version": "0.5.0-preview.2",
+  "version": "0.5.0-preview.3",
   "update": 19,
-  "notes": "本地预览，支持逐条和连续阅读、悬浮玻璃底栏、方向键翻页与关联练习。",
+  "notes": "本地预览，全局类纸外观、课程首页与目录改版、常驻双版切换。",
   "url": "",
   "capabilities": [
     "lesson-navigation",

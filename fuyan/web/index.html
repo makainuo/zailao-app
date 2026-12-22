@@ -8,11 +8,16 @@
 <script>
 /* 首屏先按记忆/系统主题上色，避免深色用户先闪一帧白 */
 (function(){try{var t=localStorage.getItem('fuyan.theme')||'auto';
+if(localStorage.getItem('fuyan.reader.paper')==='1'){
+  t='paper';localStorage.setItem('fuyan.theme',t);
+}
+localStorage.removeItem('fuyan.reader.paper');
 if(t==='auto')t=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';
-document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t;}catch(e){}})();
+document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t==='dark'?'dark':'light';}catch(e){}})();
 </script>
 <link rel="stylesheet" href="/css/macos.css?v=36">
 <link rel="stylesheet" href="/css/folio.css">
+<link rel="stylesheet" href="/css/desktop.css">
 <link rel="icon" type="image/x-icon" href="/brand/icon.ico?v=6">
 <link rel="icon" type="image/svg+xml" href="/brand/logo.svg?v=5">
 </head>
@@ -75,12 +80,20 @@ document.documentElement.dataset.theme=t;document.documentElement.style.colorSch
       <svg class="ico" viewBox="0 0 16 16"><use href="#i-up"/></svg><em>有更新</em>
     </button>
     <span class="tb-sep" aria-hidden="true"></span>
-    <button class="tool icon" id="btn-theme" title="切换深/浅色"></button>
+    <button class="tool" id="btn-theme" popovertarget="appearance" title="切换外观"></button>
     <button class="tool icon" id="btn-settings" title="设置"><svg class="ico" viewBox="0 0 16 16"><use href="#i-sliders"/></svg></button>
   </div>
 </header>
 
+<div id="appearance" popover role="group" aria-label="外观">
+  <strong>外观</strong>
+  <button data-choice="light"><i></i>日间</button>
+  <button data-choice="paper"><i></i>类纸</button>
+  <button data-choice="dark"><i></i>夜间</button>
+  <button data-choice="auto"><i></i>跟随系统</button>
+</div>
 <div class="shell" id="shell">
+  <button id="side-shade" aria-label="收起目录" tabindex="-1"></button>
   <aside class="side" id="side" hidden></aside>
   <button class="side-edge-toggle" id="side-edge-toggle" type="button" title="展开侧栏（⌘\）" aria-label="展开侧栏"><svg class="ico" viewBox="0 0 16 16"><use href="#i-sidebar"/></svg></button>
   <button class="side-resizer" id="side-resizer" type="button" role="separator"
@@ -113,7 +126,7 @@ document.documentElement.dataset.theme=t;document.documentElement.style.colorSch
   </div>
 </div>
 
-<script src="/js/mac.js?v=2" defer></script>
+<!-- The responsive sidebar is managed by app.js. -->
 <!-- app.js 不能带 ?v=：其它模块会 import('./app.js')，URL 不同会让整个模块再执行一次（boot 跑两遍） -->
 <script type="module" src="/js/app.js"></script>
 

@@ -153,7 +153,7 @@ export function expandTo(sourceEl, hash, meta = {}) {
   const srcStyle = getComputedStyle(sourceEl);
   const startBg = srcStyle.backgroundColor || rootStyle.getPropertyValue('--panel').trim() || '#ffffff';
   const startBorder = srcStyle.borderColor || 'transparent';
-  const isDark = document.documentElement.dataset.theme === 'dark';
+  const isDark = document.documentElement.dataset.theme !== 'light';
   const archMeta = meta.id ? (state.archives || []).find((a) => a.id === meta.id) : null;
   const endBg = (!isDark && archMeta?.theme?.bg)
     ? archMeta.theme.bg
@@ -231,6 +231,8 @@ async function route() {
   const side = $('#side');
   const main = $('#main');
   side.hidden = true;
+  side.classList.remove('show');
+  side.inert=false;
   main.className = 'main';
   main.innerHTML = '';
   try {
@@ -261,9 +263,11 @@ function syncSidebarToggle() {
   const btn = $('#btn-sidebar');
   const edge = $('#side-edge-toggle');
   const hasSide = !!(side && !side.hidden);
-  const open = hasSide && !document.body.classList.contains('side-collapsed');
+  const open = hasSide && (innerWidth<=760 ? side.classList.contains('show') : !document.body.classList.contains('side-collapsed'));
+  const compactLibrary = innerWidth<=940 && !!document.querySelector('.lib-wrap');
+  side.inert = hasSide && !open && !compactLibrary;
   if (btn) {
-    btn.hidden = !hasSide;
+    btn.hidden = !hasSide || compactLibrary;
     btn.classList.toggle('active', open);
     btn.setAttribute('aria-pressed', String(open));
   }
@@ -272,7 +276,18 @@ function syncSidebarToggle() {
   }
 }
 
+let sidebarTimer;
 function setSidebarCollapsed(collapsed) {
+  if (innerWidth<=760) {
+    $('#side').classList.toggle('show', !collapsed);
+    syncSidebarToggle();
+    if(collapsed) $('#btn-sidebar').focus({preventScroll:true});
+    else $('#side a')?.focus({preventScroll:true});
+    return;
+  }
+  clearTimeout(sidebarTimer);
+  document.body.classList.add('switching');
+  sidebarTimer=setTimeout(()=>document.body.classList.remove('switching'),320);
   document.body.classList.toggle('side-collapsed', !!collapsed);
   try { localStorage.setItem('fuyan.sideCollapsed', collapsed ? '1' : '0'); } catch (_) {}
   syncSidebarToggle();
@@ -280,8 +295,8 @@ function setSidebarCollapsed(collapsed) {
 
 function toggleSidebar() {
   const side = $('#side');
-  if (!side || side.hidden) return;
-  setSidebarCollapsed(!document.body.classList.contains('side-collapsed'));
+  if (!side || side.hidden || $('#btn-sidebar').hidden) return;
+  setSidebarCollapsed(innerWidth<=760 ? side.classList.contains('show') : !document.body.classList.contains('side-collapsed'));
 }
 
 function updateHeader() {
@@ -313,7 +328,7 @@ export function renderSide(manifest, activeSectionId) {
       </div>`;
     })
     .join('');
-  side.innerHTML = `${items}
+  side.innerHTML = `<div class="side-heading"><strong>${esc(manifest.title)}</strong><small>课程目录</small></div>${items}
     <div class="side-actions">
       <button class="btn sm" data-side="quiz"><svg class="ico" viewBox="0 0 16 16"><use href="#i-list"/></svg>刷题${manifest.quiz && manifest.quiz.total ? `（${manifest.quiz.total}）` : ''}</button>
       <button class="btn sm" data-side="notes"><svg class="ico" viewBox="0 0 16 16"><use href="#i-pencil"/></svg>批注</button>
@@ -483,7 +498,26 @@ async function boot() {
 
 function bindHeader() {
   $('#btn-search').onclick = () => openSearch();
-  $('#btn-theme').onclick = (e) => toggleTheme(e);
+  const appearance=$('#appearance');
+  appearance.onclick=e=>{
+    const button=e.target.closest('[data-choice]');
+    if(!button) return;
+    appearance.hidePopover();
+    toggleTheme(e,button.dataset.choice);
+  };
+  $('#side-shade').onclick=()=>setSidebarCollapsed(true);
+  $('#side').addEventListener('click',e=>{
+    if(innerWidth<=760 && e.target.closest('.side-sub-item, [data-side], a:not([data-toc])')) setSidebarCollapsed(true);
+  });
+  window.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && !e.isComposing && $('#side').classList.contains('show') &&
+       !document.querySelector(':popover-open,#modal-root > *,#cmdk:not([hidden])')) setSidebarCollapsed(true);
+  });
+  window.addEventListener('resize',()=>{
+    document.body.classList.remove('switching');
+    if(innerWidth>760) $('#side').classList.remove('show');
+    syncSidebarToggle();
+  });
   $('#btn-settings').onclick = () => go('#/settings');
   $('#btn-back').onclick = navBack;
   $('#btn-forward').onclick = navForward;

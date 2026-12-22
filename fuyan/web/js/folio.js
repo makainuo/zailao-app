@@ -31,6 +31,8 @@ export function mountFolio(w, fy, reader, id, selectSideHeading, onPosition) {
   controls.className='folio-controls';
   controls.innerHTML='<div class="layout-choice lens" role="group" aria-label="阅读布局"><i></i>'+
     '<button data-layout="pages">'+icon('page')+'逐条</button><button data-layout="flow">'+icon('flow')+'连续</button></div>'+
+    '<div class="answer-choice lens" role="group" aria-label="答案版本" hidden><i></i>'+
+      '<button data-answer="t">带我搞懂</button><button data-answer="e">考场怎么写</button></div>'+
     '<div class="page-dock lens" hidden>'+
       '<button class="turn" data-step="-1" aria-label="上一条" title="上一条（←）">'+icon('previous')+'</button>'+
       '<button class="browse" aria-expanded="false" aria-controls="entry-picker" title="选择词条">'+icon('list')+
@@ -44,6 +46,58 @@ export function mountFolio(w, fy, reader, id, selectSideHeading, onPosition) {
   const get=s=>controls.querySelector(s);
   const dock=get('.page-dock'), picker=get('.entry-picker'), list=get('.picker-list');
   const mode=get('.layout-choice'), browse=get('.browse'), mark=get('.learned'), drill=get('.drill');
+  const answer=get('.answer-choice');
+  const duals=[...doc.querySelectorAll('.study-entry .dual')];
+  for(const pair of duals){
+    const parent=pair.parentElement;
+    if(parent.matches('.study-entry') && parent.querySelectorAll(':scope > .dual').length===1)
+      pair.classList.add('pinned-answer');
+  }
+  let currentDual=null, answerFrame;
+  function syncAnswer() {
+    const direct=paged && active?.querySelector(':scope > .pinned-answer');
+    // A case may have several independent switches. Pin only the question being read.
+    const threshold=reader.clientWidth<632?95:60;
+    const paired=direct || duals.find(pair=>{
+      if(paged && !active?.contains(pair))return false;
+      const rect=pair.getBoundingClientRect();
+      return rect.height>0 && rect.top<threshold && rect.bottom>threshold;
+    }) || null;
+    if(currentDual!==paired){
+      currentDual?.classList.remove('toolbar-active');
+      paired?.classList.add('toolbar-active');
+      currentDual=paired;
+    }
+    answer.hidden=!paired;
+    if(!paired) return;
+    const exam=paired.querySelector(':scope > .q-e').checked;
+    answer.dataset.mode=exam?'e':'t';
+    for(const b of answer.querySelectorAll('button')){
+      b.setAttribute('aria-pressed',String(b.dataset.answer===answer.dataset.mode));
+    }
+  }
+  function scheduleAnswer(){
+    cancelAnimationFrame(answerFrame);
+    answerFrame=requestAnimationFrame(syncAnswer);
+  }
+  answer.onclick=e=>{
+    const button=e.target.closest('[data-answer]');
+    if(!button || !currentDual) return;
+    const dual=currentDual;
+    const radio=dual.querySelector(':scope > .q-'+button.dataset.answer);
+    if(radio.checked) return;
+    radio.click();
+    if(paged && dual.parentElement===active)w.scrollTo(0,0);
+    else {
+      const top=dual.getBoundingClientRect().top;
+      w.scrollBy(0,top-(reader.clientWidth<632?53:17));
+    }
+    syncAnswer();
+    onPosition();
+  };
+  w.addEventListener('scroll',scheduleAnswer,{passive:true,signal});
+  w.addEventListener('resize',scheduleAnswer,{signal});
+  for(const name of ['toggle','change','click'])doc.addEventListener(name,scheduleAnswer,{capture:true,signal});
   const groups=new Map();
   entries.forEach((entry,i)=>{
     const section=entry.parentElement;
@@ -127,6 +181,7 @@ export function mountFolio(w, fy, reader, id, selectSideHeading, onPosition) {
     },250);
     w.getSelection()?.removeAllRanges();
     w.scrollTo(0,0);
+    syncAnswer();
     pageEffect?.cancel();
     if (motion && prev>=0 && prev!==current) {
       const dir=current>prev?1:-1;
@@ -177,6 +232,7 @@ export function mountFolio(w, fy, reader, id, selectSideHeading, onPosition) {
     modeMotion=animate(entry,[{opacity:.45},{opacity:1}],215);
     if (value) animate(dock,[{opacity:0,transform:'translateY(12px) scale(.91)'},{opacity:1,transform:'none'}]);
     localStorage.setItem(pref,mode.dataset.mode);
+    syncAnswer();
     onPosition();
   }
   mode.onclick=e=>{const b=e.target.closest('button');if(b)change(b.dataset.layout==='pages');};
@@ -191,12 +247,12 @@ export function mountFolio(w, fy, reader, id, selectSideHeading, onPosition) {
   drill.setAttribute('aria-label','开始本条关联练习');
   drill.onclick=()=>active.querySelector('footer .practice')?.click();
   function keydown(e) {
-    if (e.target.ownerDocument===doc && (e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='k') {
+    if (!e.isComposing && e.target.ownerDocument===doc && (e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='k') {
       e.preventDefault();
       document.getElementById('btn-search').click();
       return;
     }
-    if (!paged || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if (e.isComposing || document.querySelector(':popover-open,#side.show') || !paged || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     if(e.key==='Escape' && !picker.hidden) {pop(false);browse.focus();return;}
     if(!picker.hidden || !['ArrowRight','ArrowLeft'].includes(e.key) ||
        e.target.closest?.('input,textarea,select,[contenteditable=true],[role=slider]') ||
@@ -209,11 +265,12 @@ export function mountFolio(w, fy, reader, id, selectSideHeading, onPosition) {
     scope.addEventListener('keydown',keydown,{signal});
     scope.addEventListener('pointerdown',e=>{if(!picker.hidden&&!picker.contains(e.target)&&!browse.contains(e.target))pop(false);},{signal});
   }
-  fy.host.onEntry=node=>{if(paged)display(entryFor(node));};
+  fy.host.onEntry=node=>{if(paged)display(entryFor(node));scheduleAnswer();};
   const originalScroll=fy.host.onScrollProgress;
   fy.host.onScrollProgress=pct=>paged?progress():originalScroll(pct);
   return {
     start(read,target,explicit) {
+      scheduleAnswer();
       if (localStorage.getItem(pref)==='flow') {setMode(false);ready=true;return target;}
       const saved=explicit?null:read.desktop;
       const restored=saved?.entry && doc.getElementById(saved.entry);
@@ -230,6 +287,6 @@ export function mountFolio(w, fy, reader, id, selectSideHeading, onPosition) {
       setMode(false);const dest=atY(y),offset=y-dest.offsetTop;
       setMode(true);display(dest,false);return Math.max(0,dest.offsetTop+offset);
     },
-    dispose(){clearTimeout(sideTimer);abort.abort();opening?.cancel();pageEffect?.cancel();},
+    dispose(){cancelAnimationFrame(answerFrame);clearTimeout(sideTimer);abort.abort();opening?.cancel();pageEffect?.cancel();},
   };
 }

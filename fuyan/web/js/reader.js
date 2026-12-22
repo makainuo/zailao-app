@@ -120,24 +120,6 @@ export async function render(params, query) {
     const fy = w && w.__fuyan;
     if (!fy || !fy.api) return;
     if (w.document.documentElement.dataset.reader === 'structured') {
-      const actions = main.querySelector('.reader-actions');
-      const paper = document.createElement('button');
-      paper.className = 'btn';
-      paper.id = 'reader-paper';
-      paper.title = '切换类纸阅读底色';
-      paper.textContent = '类纸';
-      const setPaper = enabled => {
-        w.document.documentElement.toggleAttribute('data-paper',enabled);
-        paper.setAttribute('aria-pressed', String(enabled));
-        paper.classList.toggle('primary',enabled);
-      };
-      setPaper(localStorage.getItem('fuyan.reader.paper') === '1');
-      paper.onclick = () => {
-        const enabled = paper.getAttribute('aria-pressed') !== 'true';
-        setPaper(enabled);
-        localStorage.setItem('fuyan.reader.paper',enabled ? '1' : '0');
-      };
-      actions.prepend(paper);
       w.document.addEventListener('click', ev => {
         const button = ev.target.closest('button[data-practice]');
         if (button) App.go('#/quiz/' + encodeURIComponent(id) + '?entry=' + encodeURIComponent(button.dataset.practice));

@@ -6,7 +6,7 @@ import { state } from './core.js';
 import { api } from './api.js';
 
 const KEY = 'fuyan.sideWidth';
-const DEFAULT = 220;
+const DEFAULT = 270;
 const MIN = 200;
 const MAX = 520;
 
@@ -45,7 +45,7 @@ function apply(w, { persist = false } = {}) {
     handle.setAttribute('aria-valuenow', String(n));
     handle.setAttribute('aria-valuemax', String(maxWidth()));
   }
-  scheduleReaderNudge();
+  if (dragging || persist) scheduleReaderNudge();
   if (persist) {
     try { localStorage.setItem(KEY, String(n)); } catch (_) {}
     clearTimeout(saveTimer);
@@ -176,13 +176,8 @@ export function initSidebarResize() {
     apply(currentWidth() + (e.key === 'ArrowRight' ? step : -step), { persist: true });
   });
 
-  let ticking = false;
   window.addEventListener('resize', () => {
-    if (ticking) return;
-    ticking = true;
-    requestAnimationFrame(() => {
-      ticking = false;
-      apply(currentWidth());
-    });
+    handle.setAttribute('aria-valuemax', String(maxWidth()));
+    handle.setAttribute('aria-valuenow', String(clamp(currentWidth())));
   });
 }

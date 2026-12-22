@@ -66,7 +66,7 @@ function heroTile(m, index, progress, exam) {
   return `<article class="arc tile tile-hero" data-id="${esc(m.id)}" data-color="${esc(color)}" data-title="${esc(m.title)}" tabindex="0" role="button" aria-label="继续学习 ${esc(m.title)}${examLabel(exam)}" style="--arc-accent:${esc(color)};--c:${esc(color)};">
     <div class="hero-copy">
       <div class="hero-top">
-        <span class="hero-kicker">继续学习</span>
+        <span class="hero-kicker">${readAnchor ? "继续学习" : "开始学习"}</span>
         <span class="tile-index">v${esc(m.version || '')}</span>
         ${localUpdateButton}
       </div>
@@ -75,7 +75,7 @@ function heroTile(m, index, progress, exam) {
       <p class="hero-sub">${esc(m.subtitle || sourceLabel(m))}</p>
       <div class="hero-status">${statusLine}</div>
       <div class="hero-actions">
-        <span class="btn primary sm">继续阅读 →</span>
+        <span class="btn primary sm">${readAnchor ? "继续阅读" : "打开课程"} →</span>
         ${qTotal ? `<button class="btn sm" type="button" data-quiz="${esc(m.id)}">刷题 · ${qTotal}</button>` : ''}
         <button class="btn sm ghost" type="button" data-more="${esc(m.id)}" title="更多操作"><svg class="ico" viewBox="0 0 16 16"><use href="#i-more"/></svg></button>
       </div>
@@ -228,18 +228,18 @@ function renderLibrarySide(archives, activeId) {
   side.hidden = false;
   const recent = archives.find((a) => a.id === activeId) || archives[0];
   const courses = archives.map((a, i) => `
-    <a href="#/read/${encodeURIComponent(a.id)}" class="${a.id === activeId ? 'on' : ''}" title="${esc(a.title)}" style="--c:${esc(subjectColor(a, i))};${artVar(a.id, a.title)}">
+    <a href="#/read/${encodeURIComponent(a.id)}" class="course-shortcut" title="${esc(a.title)}" style="--c:${esc(subjectColor(a, i))};${artVar(a.id, a.title)}">
       <span class="course-art"></span>
       <span class="t">${esc(a.title)}</span>
     </a>`).join('');
   side.innerHTML = `
-    <div class="grp">库</div>
-    <a href="#/" class="on"><svg class="ico" viewBox="0 0 16 16"><use href="#i-grid"/></svg>存档库<span class="n">${archives.length}</span></a>
+    <div class="side-heading"><strong>再捞我一下</strong><small>学习空间</small></div>
+    <a href="#/" class="on" title="存档库"><svg class="ico" viewBox="0 0 16 16"><use href="#i-grid"/></svg>存档库<span class="n">${archives.length}</span></a>
     ${recent ? `<a href="#/read/${encodeURIComponent(recent.id)}"><svg class="ico" viewBox="0 0 16 16"><use href="#i-clock"/></svg>最近学习</a>
     <a href="#/notes/${encodeURIComponent(recent.id)}"><svg class="ico" viewBox="0 0 16 16"><use href="#i-pencil"/></svg>批注</a>` : ''}
     <a href="#/settings"><svg class="ico" viewBox="0 0 16 16"><use href="#i-sliders"/></svg>设置</a>
     ${courses ? `<div class="grp">课程</div>${courses}` : ''}
-    <div class="side-foot">本地优先<br>v${esc(state.version || '')}</div>`;
+    <div class="side-foot">本地存储 · v${esc(state.version || '')}</div>`;
 }
 
 export async function render({ tab = 'local' } = {}) {
@@ -295,7 +295,7 @@ export async function render({ tab = 'local' } = {}) {
   main.innerHTML = `<div class="wrap lib-wrap">
     <header class="lib-header">
       <div class="lib-title-group">
-        <h1>我的存档</h1>
+        <h1>我的课程</h1>
         <p>${archives.length} 门课程 · ${totalQ} 道题${exams.length ? ` · ${exams.length} 场待考` : ''}</p>
       </div>
       <div class="lib-head-right">
@@ -305,7 +305,7 @@ export async function render({ tab = 'local' } = {}) {
         </div>
         <div class="lib-head-acts" id="convert-card">
           <button class="btn sm" type="button" id="btn-convert">导入资料</button>
-          <button class="btn sm primary" type="button" id="btn-import-open"><svg class="ico" viewBox="0 0 16 16"><use href="#i-plus"/></svg>导入</button>
+          <button class="btn sm primary" type="button" id="btn-import-open"><svg class="ico" viewBox="0 0 16 16"><use href="#i-plus"/></svg>导入存档</button>
         </div>
       </div>
     </header>
@@ -317,6 +317,11 @@ export async function render({ tab = 'local' } = {}) {
   </div>`;
 
   renderLibrarySide(archives, recent ? recent.id : '');
+  for(const link of document.querySelectorAll('#side a')){
+    const label=link.title || link.textContent.trim();
+    link.title=label;
+    link.setAttribute('aria-label',label);
+  }
 
   main.querySelectorAll('[data-tab]').forEach((btn) => {
     btn.onclick = () => {

@@ -83,3 +83,9 @@ html {
 img { max-width: 100%; height: auto; }
 
 ::highlight(fy-memo){text-decoration:underline 2px;text-decoration-color:#538f95}
+
+/* Old HTML courses keep their own diagrams and emphasis colours. */
+html[data-paper]:not([data-reader=structured]),html[data-paper]:not([data-reader=structured]) body{
+  --bg:#f7f2e7;--paper:#f7f2e7;--panel:#f9f5ec;--text:#373328;--ink:#373328;--muted:#67604f;--accent:#23634f;
+  color:#373328!important;background:#f7f2e7!important;color-scheme:light
+}
