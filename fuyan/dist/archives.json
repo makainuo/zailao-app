@@ -1,6 +1,6 @@
 {
  "schema": "fuyan/catalog@1",
- "updatedAt": "2026-12-21",
+ "updatedAt": "2026-12-22",
  "archives": [
   {
    "id": "infectious",
@@ -60,13 +60,13 @@
   {
    "id": "neurology",
    "title": "神经系统",
-   "subtitle": "零基础考点精讲 · 带我搞懂＋考场版 · 6 名解 · 6 简答 · 5 病例 · 162 题",
-   "version": "2.1.2",
+   "subtitle": "零基础考点精讲 · 带我搞懂＋考场版 · 6 名解 · 6 简答 · 5 病例 · 4 个定位专项 · 170 题",
+   "version": "2.2.0",
    "accent": "#5356C8",
-   "notes": "电脑端突出题号与题间分隔，强化「核心答案」「核心主线」标签，移除彩色框左侧弧边。正文、练习和学习标记不变。",
-   "size": 1517711,
-   "updatedAt": "2026-12-21",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/neurology-2.1.2.zip"
+   "notes": "新增 4 项病例定位专项，含体征反查、方向规律、脑梗死快判和两套四问作答骨架。配套 22 组折叠快练、8 道单选，题库共 170 题。保留原题顺序和学习标记。",
+   "size": 1549363,
+   "updatedAt": "2026-12-22",
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/neurology-2.2.0.zip"
   }
  ]
 }
