@@ -133,6 +133,9 @@ def build_zip(fuyan_root: Path, runtime_dir: Path, out_path: Path) -> Path:
 
     try:
         with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+            version = json.loads((fuyan_root / 'version.json').read_text(encoding='utf-8'))['version']
+            if '-preview.' in version:
+                zf.writestr('preview.local', version)
             for src, arcname in entries:
                 zf.write(src, arcname=arcname)
         verify_archive(tmp_path)

@@ -1,0 +1,125 @@
+{
+ "manifest": {
+  "id": "layout-test",
+  "title": "双端排版测试",
+  "version": "1.0.0",
+  "accent": "#2664dd"
+ },
+ "content": {
+  "schema": "fuyan/content@1",
+  "groups": {
+   "sec-a": {
+    "pane": "types",
+    "title": "练习示例",
+    "ids": [
+     "A1"
+    ]
+   },
+   "sec-b": {
+    "pane": "lessons",
+    "title": "课次",
+    "ids": [
+     "B1"
+    ],
+    "direct": true
+   },
+   "sec-c": {
+    "pane": "quick",
+    "title": "速查",
+    "ids": [
+     "C1"
+    ],
+    "direct": true
+   }
+  },
+  "blocks": {
+   "A1": {
+    "title": "第一个条目",
+    "c": [
+     {
+      "k": "key",
+      "t": "核心答案\n同一段原文用于跨端批注验证。"
+     },
+     {
+      "k": "switch",
+      "id": "mode1",
+      "c": [
+       {
+        "k": "p",
+        "t": "完整讲解。"
+       }
+      ],
+      "exam": [
+       {
+        "k": "p",
+        "t": "简明答案。"
+       }
+      ]
+     },
+     {
+      "k": "jump",
+      "id": "C1",
+      "t": "速查表"
+     }
+    ],
+    "questions": [
+     "test-1"
+    ]
+   },
+   "B1": {
+    "title": "第 1 课",
+    "c": [
+     {
+      "k": "fold",
+      "t": "展开查看",
+      "c": [
+       {
+        "k": "p",
+        "t": "正文示例"
+       }
+      ]
+     }
+    ]
+   },
+   "C1": {
+    "title": "速查表",
+    "c": [
+     {
+      "k": "row",
+      "c": [
+       {
+        "k": "dt",
+        "t": "项目"
+       },
+       {
+        "k": "cell",
+        "t": "结果"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "questions": [
+  {
+   "id": "test-1",
+   "type": "single",
+   "topic": "测试",
+   "tags": [],
+   "stem": "请选择第一项。",
+   "options": [
+    {
+     "zh": "第一项"
+    },
+    {
+     "zh": "第二项"
+    }
+   ],
+   "answer": [
+    0
+   ],
+   "explain": "第一项。"
+  }
+ ]
+}

@@ -7,6 +7,7 @@ import { api } from './api.js';
 import { App } from './app.js';
 
 const TYPES = {
+  linked: { label: '本条练习', match: () => true },
   choice: { label: '选择题', match: (q) => q.type === 'single' || q.type === 'multi' },
   single: { label: '单选题', match: (q) => q.type === 'single' },
   multi: { label: '多选题', match: (q) => q.type === 'multi' },
@@ -128,7 +129,7 @@ async function saveSession() {
   if (!S || destroyed) return;
   accumulateTime();
   progress.sessions = progress.sessions || {};
-  progress.sessions[S.type] = S;
+  if (S.type !== 'linked') progress.sessions[S.type] = S;
   try {
     await api.putProgress(archiveId, { sessions: progress.sessions, quiz: progress.quiz });
   } catch (_) {}
@@ -160,6 +161,21 @@ export async function render(params, query) {
   if (!types.length) {
     $('#main').innerHTML = `<div class="wrap"><div class="empty"><div class="big">这个存档没有题库</div></div></div>`;
     return;
+  }
+  // Keep a linked exercise separate from the user's regular sessions.
+  const entry = query?.get('entry');
+  let linked = [];
+  if (entry) {
+    try {
+      const response = await fetch('/archive/' + encodeURIComponent(archiveId) + '/content.json',{cache:'no-store'});
+      const book = await response.json();
+      const ids = book.blocks?.[entry]?.questions;
+      if (book.schema === 'fuyan/content@1' && Array.isArray(ids)) {
+        const byId = new Map(questions.map(q => [q.id,q]));
+        linked = [...new Set(ids)].map(id => byId.get(id)).filter(Boolean);
+      }
+    } catch (_) {}
+    if (!linked.length) toast('本条没有可用练习，已打开完整题库');
   }
   // 优先沿用上次的题型
   const savedTypes = Object.keys(progress.sessions || {});
@@ -193,7 +209,13 @@ export async function render(params, query) {
   main.className = 'main';
   main.innerHTML = shellHtml(types);
   bindShell();
-  if (S && S.order && S.order.length) {
+  if (linked.length) {
+    questions = linked;
+    $('#q-types').innerHTML = '<button class="chip on" id="linked-return">← 返回原文</button><span>本条练习 · ' + linked.length + ' 题</span>';
+    $('#linked-return').onclick = () => App.go('#/read/' + archiveId);
+    for (const button of ['#q-reset','#q-wrong','#q-clear']) $(button).hidden = true;
+    begin('linked',{filter:'all',mode:'seq',play:'quick'}, linked.map(q => q.id));
+  } else if (S && S.order && S.order.length) {
     if (S.done) renderDone();
     else renderQuestion();
   } else {
@@ -440,7 +462,7 @@ function begin(type, opts, forcedOrder) {
   }
   startTs = Date.now();
   progress.sessions = progress.sessions || {};
-  progress.sessions[type] = S;
+  if (type !== 'linked') progress.sessions[type] = S;
   saveSession();
   renderQuestion();
 }

@@ -55,7 +55,10 @@ function rememberPosition() {
   if (!state.progress) state.progress = {};
   const y = api.scrollTop ? api.scrollTop() : 0;
   const anchor = (state.progress.read && state.progress.read.anchor) || lastSection || '';
-  lastPositions.set(currentId, { y, anchor, offset: sectionOffset(anchor, y), at: Date.now() });
+  const desktop = api.readingPoint?.() || null;
+  const offset = sectionOffset(anchor,y);
+  state.progress.read = { ...(state.progress.read || {}), anchor, offset, scrollY:y, desktop };
+  lastPositions.set(currentId, { y, anchor, offset, desktop, at: Date.now() });
 }
 
 // 外壳切日夜时，把主题同步进存档 iframe（只注册一次）
@@ -114,6 +117,30 @@ export async function render(params, query) {
     const w = iframe.contentWindow;
     const fy = w && w.__fuyan;
     if (!fy || !fy.api) return;
+    if (w.document.documentElement.dataset.reader === 'structured') {
+      const actions = main.querySelector('.reader-actions');
+      const paper = document.createElement('button');
+      paper.className = 'btn';
+      paper.id = 'reader-paper';
+      paper.title = '切换类纸阅读底色';
+      paper.textContent = '类纸';
+      const setPaper = enabled => {
+        w.document.documentElement.toggleAttribute('data-paper',enabled);
+        paper.setAttribute('aria-pressed', String(enabled));
+        paper.classList.toggle('primary',enabled);
+      };
+      setPaper(localStorage.getItem('fuyan.reader.paper') === '1');
+      paper.onclick = () => {
+        const enabled = paper.getAttribute('aria-pressed') !== 'true';
+        setPaper(enabled);
+        localStorage.setItem('fuyan.reader.paper',enabled ? '1' : '0');
+      };
+      actions.prepend(paper);
+      w.document.addEventListener('click', ev => {
+        const button = ev.target.closest('button[data-practice]');
+        if (button) App.go('#/quiz/' + encodeURIComponent(id) + '?entry=' + encodeURIComponent(button.dataset.practice));
+      });
+    }
     const total = (manifest.quiz && manifest.quiz.total) || 0;
     const counts = {};
     for (const n of manifest.nav || []) if (n.count && n.anchor) counts[n.anchor] = n.count;
@@ -159,6 +186,16 @@ export async function render(params, query) {
     const suppressSaves = () => { suppressUntil = Date.now() + 350; };
     const savingLocked = () => restoring || Date.now() < suppressUntil;
 
+    if (w.document.documentElement.dataset.reader === 'structured') {
+      // Changing answer mode or a fold need not produce a scroll event.
+      const rememberDisplay = () => {
+        if (restoring || iframe?.contentWindow !== w) return;
+        rememberPosition();
+        saveProgressSoon();
+      };
+      w.document.addEventListener('change', rememberDisplay);
+      w.document.addEventListener('toggle', rememberDisplay, true);
+    }
     fy.host = {
       onSelection(info) { showBubble(info); },
       onSelectionStart() { hideBubble(); },
@@ -215,7 +252,7 @@ export async function render(params, query) {
     if (fresh && !wantSection && !wantEl && !wantQ && !wantNote) {
       state.progress.read = {
         ...(state.progress.read || {}),
-        scrollY: fresh.y,
+        scrollY: fresh.y, offset: fresh.offset, desktop: fresh.desktop,
         anchor: fresh.anchor || (state.progress.read || {}).anchor,
       };
     }
@@ -231,6 +268,8 @@ export async function render(params, query) {
       if (top != null) target = Math.max(0, top + Number(read.offset));
     }
 
+    if (!wantSection && !wantEl && !wantQ && !wantNote)
+      target = fy.api.resumePoint?.(read.desktop) ?? target;
     const startedAt = Date.now();
     const DEADLINE = 3000;
     let finished = false;
@@ -468,6 +507,7 @@ function bookmarkList() {
 }
 
 function saveBookmarks(list) {
+  rememberPosition();
   state.progress.read = { ...(state.progress.read || {}), bookmarks: list };
   flushProgress();
 }
@@ -487,7 +527,7 @@ function renderBookmarks() {
       ev.preventDefault();
       ev.stopPropagation();
       const fy = state.reader && state.reader.fy;
-      if (fy && fy.api && fy.api.scrollToY) fy.api.scrollToY(Math.max(0, Number(bm.y) || 0));
+      if (fy?.api?.scrollToY) fy.api.scrollToY(fy.api.resumePoint?.(bm.desktop) ?? Math.max(0, Number(bm.y) || 0));
       el.classList.add('active');
       setTimeout(() => el.classList.remove('active'), 700);
     };
@@ -519,6 +559,7 @@ function addBookmark() {
   list.push({
     id: 'bm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
     y,
+    desktop: fy.api.readingPoint?.() || null,
     pct,
     section,
     at: new Date().toISOString(),
@@ -742,9 +783,8 @@ export function refreshHighlights() {
 function openNoteEditor(sel) {
   const sectionTitle = state.reader ? state.reader.sectionTitle : '';
   // 同一段文字只留一条批注：已有就改成编辑，不再叠一条
-  const existing = (state.notes || []).find(
-    (n) => n.kind !== 'ai' && n.anchor && n.anchor.start === sel.anchor.start && n.anchor.end === sel.anchor.end
-  );
+  const existingId = state.reader?.fy.api.noteAtRange?.(sel.anchor.start,sel.anchor.end);
+  const existing = existingId && (state.notes || []).find(n => n.id === existingId);
   openModal(
     `<h3>${existing ? '编辑批注' : '新建批注'}</h3><p class="sub">${esc(sectionTitle || '正文')} · 会一直贴在这段文字上</p>
      <div class="quote">${esc(sel.text)}</div>
@@ -763,12 +803,15 @@ function openNoteEditor(sel) {
           const now = new Date().toISOString();
           if (existing) {
             existing.note = text;
+            existing.anchor = { ...sel.anchor };
+            if (sel.anchor.entry) existing.block = sel.anchor.entry;
             existing.updatedAt = now;
           } else {
             state.notes.push({
               id: 'a_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
               kind: 'note',
               anchor: { ...sel.anchor },
+              ...(sel.anchor.entry ? { block: sel.anchor.entry } : {}),
               quote: sel.text,
               note: text,
               section: sectionTitle,
@@ -888,9 +931,10 @@ export function destroy() {
       const api = state.reader.fy.api;
       const y = api.scrollTop ? api.scrollTop() : 0;
       const anchor = api.currentSection ? api.currentSection() : ((state.progress.read && state.progress.read.anchor) || lastSection);
+      const desktop = api.readingPoint?.() || null;
       const offset = sectionOffset(anchor || '', y);
-      state.progress.read = { ...(state.progress.read || {}), scrollY: y, anchor: anchor || '', offset };
-      lastPositions.set(currentId, { y, anchor: anchor || '', offset, at: Date.now() });
+      state.progress.read = { ...(state.progress.read || {}), scrollY: y, anchor: anchor || '', offset, desktop };
+      lastPositions.set(currentId, { y, anchor: anchor || '', offset, desktop, at: Date.now() });
     }
     const secs = Math.round((Date.now() - enteredAt) / 1000);
     try {

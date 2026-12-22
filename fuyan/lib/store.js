@@ -21,10 +21,11 @@ function defaultDataDir() {
   return path.join(os.homedir(), '.local', 'share', 'fuyan');
 }
 
-const DATA_DIR = process.env.FUYAN_DATA || defaultDataDir();
+const PREVIEW = fs.existsSync(path.join(APP_ROOT, 'preview.local'));
+const DATA_DIR = process.env.FUYAN_DATA || (PREVIEW ? path.resolve(APP_ROOT,'..','data') : defaultDataDir());
 
 // 老版本数据在 <程序目录>/data：第一次启动时整份搬过去，之后程序目录可以随便覆盖
-if (!process.env.FUYAN_DATA && DATA_DIR !== LEGACY_DIR) {
+if (!PREVIEW && !process.env.FUYAN_DATA && DATA_DIR !== LEGACY_DIR) {
   try {
     const legacyCfg = path.join(LEGACY_DIR, 'config.json');
     const newCfg = path.join(DATA_DIR, 'config.json');
@@ -351,7 +352,7 @@ async function resetProgress(id, what) {
     cur.stats = { seconds: 0 };
   }
   if (w === 'read') {
-    cur.read = { ...(cur.read || {}), anchor: '', scrollY: 0 };
+    cur.read = { ...(cur.read || {}), anchor: '', scrollY: 0, offset: null, desktop: null };
   }
   if (w === 'bookmarks') {
     cur.read = { ...(cur.read || {}), bookmarks: [] };
@@ -392,6 +393,7 @@ ensureDataReadme();
 
 module.exports = {
   APP_ROOT,
+  PREVIEW,
   DATA_DIR,
   ARCHIVE_DIR,
   USER_DIR,

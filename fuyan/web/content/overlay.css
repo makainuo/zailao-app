@@ -81,3 +81,5 @@ html {
   scroll-behavior: auto;
 }
 img { max-width: 100%; height: auto; }
+
+::highlight(fy-memo){text-decoration:underline 2px;text-decoration-color:#538f95}

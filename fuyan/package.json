@@ -1,6 +1,6 @@
 {
   "name": "zailao-app",
-  "version": "0.4.4",
+  "version": "0.5.0-preview.1",
   "private": true,
   "description": "再捞我一下：医学课程阅读、刷题、批注与复习工具",
   "main": "server.js",
@@ -12,7 +12,8 @@
     "e2e:all": "node tools/e2e.mjs reader && node tools/e2e.mjs quiz && node tools/e2e.mjs done && node tools/e2e.mjs digestive && node tools/e2e.mjs search && node tools/e2e.mjs library && node tools/e2e.mjs longpress",
     "build:archives": "python tools/build_archive.py all",
     "test:review": "node tools/test-review.cjs",
-    "e2e:mac": "bash scripts/e2e-mac.sh"
+    "e2e:mac": "bash scripts/e2e-mac.sh",
+    "test:structured": "node tools/structured/test-reader.cjs"
   },
   "engines": {
     "node": ">=18"

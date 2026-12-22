@@ -1,11 +1,12 @@
 {
-  "version": "0.4.4",
+  "version": "0.5.0-preview.1",
   "update": 19,
-  "notes": "在正文批注高亮上停留约半秒，即可预览批注或 AI 的最新回复。批注支持 Markdown 和 LaTeX，编辑时可实时预览排版，悬停、点击查看和批注管理也会显示排版效果。 跨版本更新时按版本列出从当前版本到目标版本之间的全部更新说明。",
-  "url": "https://github.com/makainuo/zailao-app/releases/download/v0.4.4/zailao-v0.4.4.zip",
+  "notes": "本地预览，支持双端课程、按条目恢复、原文关联练习和类纸阅读。",
+  "url": "",
   "capabilities": [
     "lesson-navigation",
-    "in-app-updates"
+    "in-app-updates",
+    "structured-reader"
   ],
   "history": [
     {

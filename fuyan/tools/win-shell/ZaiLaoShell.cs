@@ -349,7 +349,10 @@ namespace ZaiLaoShell
         static void Main(string[] args)
         {
             string appRoot = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
-            string dataRoot = Environment.GetEnvironmentVariable("FUYAN_DATA");
+            // A preview must never open the installed edition's personal library.
+            bool preview = File.Exists(Path.Combine(appRoot, "preview.local"));
+            string dataRoot = preview ? Path.Combine(appRoot, "..", "data")
+                                      : Environment.GetEnvironmentVariable("FUYAN_DATA");
             if (string.IsNullOrEmpty(dataRoot))
             {
                 string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
@@ -369,7 +372,7 @@ namespace ZaiLaoShell
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
 
-                int port = 5279;
+                int port = preview ? 56219 : 5279;
                 for (int i = 0; i < args.Length - 1; i++)
                 {
                     if (args[i] == "--port")

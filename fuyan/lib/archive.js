@@ -193,11 +193,25 @@ async function sanitizeContentHtml(file) {
   }
 }
 
-/** 内容文档：把 runtime + overlay 注入存档自带的 content.html */
+// Structured books are rendered on demand. No imported markup is used on this path.
+async function courseDocument(folder) {
+  const file = path.join(folder, 'content.json');
+  try {
+    const info = await fsp.stat(file);
+    if (info.isFile() && info.size <= 32 * 1024 * 1024) {
+      const manifest = await store.readJSON(path.join(folder, 'manifest.json'), null);
+      const data = JSON.parse(await fsp.readFile(file, 'utf8'));
+      if (data?.schema === 'fuyan/content@1') return require('./structured').render(manifest, data);
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.warn('[archive] 结构化正文无法读取，切换兼容视图', path.basename(folder));
+  }
+  return stripActiveHtml(await fsp.readFile(path.join(folder, 'content.html'), 'utf8')).html;
+}
+
 async function buildContentDoc(id, nonce) {
   const n = nonce || newNonce();
-  const file = path.join(store.archivePath(id), 'content.html');
-  let html = stripActiveHtml(await fsp.readFile(file, 'utf8')).html;
+  let html = await courseDocument(store.archivePath(id));
   const tags = /class=["'][^"']*\breview-board\b/.test(html)
     ? RUNTIME_TAGS.replace('<link rel="stylesheet" href="/content/overlay-b.css">', '')
     : RUNTIME_TAGS;

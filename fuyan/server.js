@@ -584,7 +584,7 @@ const server = http.createServer(async (req, res) => {
 /* ------------------------------------------------------------------ boot */
 function parseArgs() {
   const args = process.argv.slice(2);
-  const out = { port: Number(process.env.FUYAN_PORT) || 5279, open: true };
+  const out = { port: Number(process.env.FUYAN_PORT) || (store.PREVIEW ? 56219 : 5279), open: true };
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--port') out.port = Number(args[++i]);
     if (args[i] === '--no-open') out.open = false;

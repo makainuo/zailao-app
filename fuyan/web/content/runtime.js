@@ -56,13 +56,14 @@
     const p = proj();
     if (!p.nodes.length) return null;
     if (off <= 0) return { node: p.nodes[0].node, offset: 0 };
-    for (let i = p.nodes.length - 1; i >= 0; i--) {
-      const it = p.nodes[i];
-      if (off >= it.start) {
-        return { node: it.node, offset: Math.min(off - it.start, it.node.nodeValue.length) };
-      }
+    let lo=0, hi=p.nodes.length;
+    while (lo+1 < hi) {
+      const mid=(lo+hi) >>> 1;
+      if (p.nodes[mid].start <= off) lo=mid;
+      else hi=mid;
     }
-    return { node: p.nodes[0].node, offset: 0 };
+    const it=p.nodes[lo];
+    return { node:it.node, offset:Math.min(off-it.start,it.node.nodeValue.length) };
   }
 
   // element 边界/空白文本节点：用 comparePoint 找最近的正文边界。
@@ -115,7 +116,9 @@
   function rangeOf(a, b) {
     if (b < a) [a, b] = [b, a];
     const s = pointAt(a);
-    const e = pointAt(b);
+    // An exclusive end at a node boundary still belongs to the previous text node.
+    const e = pointAt(b > a ? b-1 : b);
+    if (e && b > a) e.offset = Math.min(e.offset+1,e.node.length);
     if (!s || !e) return null;
     try {
       const r = doc.createRange();
@@ -136,10 +139,43 @@
     if (!HL.note) HL.note = new Highlight();
     if (!HL.ai) HL.ai = new Highlight();
     if (!HL.active) HL.active = new Highlight();
+    if (!HL.memo) HL.memo = new Highlight();
+    CSS.highlights.set('fy-memo', HL.memo);
     CSS.highlights.set('fy-note', HL.note);
     CSS.highlights.set('fy-ai', HL.ai);
     CSS.highlights.set('fy-active', HL.active);
     return true;
+  }
+
+  const structured = doc.documentElement.dataset.reader === 'structured';
+  // Prefer stable entry ids and both sides of the quote. Never guess between equal matches.
+  function relocate(item, projection) {
+    const a = item.anchor || {}, q = a.quote || item.quote;
+    if (!q || typeof q !== 'string') return null;
+    if (!structured) {
+      // Retain the historical nearest-quote behavior for unstructured archives.
+      if (Number.isInteger(a.start) && a.start>=0 && projection.text.startsWith(q,a.start)) return a.start;
+      const near=projection.text.indexOf(q,Math.max(0,(a.start || 0)-400));
+      const pos=near>=0 ? near : projection.text.indexOf(q);
+      return pos>=0 ? pos : null;
+    }
+    const key = a.entry || item.block?.split?.('/').pop();
+    const entry = structured && key ? doc.getElementById(key) : null;
+    if (a.entry && !entry) return null;
+    const inside = pos => !entry || entry.contains(pointAt(pos)?.node);
+    if (Number.isInteger(a.start) && a.start >= 0 && projection.text.startsWith(q,a.start) && inside(a.start))
+      return a.start;
+    const left = String(a.prefix || '').slice(-48), right = String(a.suffix || '').slice(0,48);
+    let best = null, score = -1;
+    for (let pos = projection.text.indexOf(q); pos >= 0; pos = projection.text.indexOf(q,pos+1)) {
+      if (!inside(pos)) continue;
+      let l = 0, r = 0;
+      while (l < left.length && left[left.length-l-1] === projection.text[pos-l-1]) l++;
+      while (r < right.length && right[r] === projection.text[pos+q.length+r]) r++;
+      if (l+r > score) { best = pos; score = l+r; }
+      else if (l+r === score) best = null;
+    }
+    return best;
   }
 
   function renderNotes() {
@@ -148,38 +184,26 @@
     if (!ensureHighlights()) return;
     HL.note.clear();
     HL.ai.clear();
+    HL.memo.clear();
     HL.active.clear();
     const p = proj();
     for (const it of state.notes) {
       const a = it.anchor || {};
-      let start = a.start;
-      let end = a.end;
-      // 内容变了：用 quote 重新定位
-      if (a.quote && p.text.slice(start, end) !== a.quote) {
-        const near = p.text.indexOf(a.quote, Math.max(0, (start || 0) - 400));
-        const exact = near >= 0 ? near : p.text.indexOf(a.quote);
-        if (exact >= 0) {
-          start = exact;
-          end = exact + a.quote.length;
-          it._relocated = true;
-        } else {
-          it._orphan = true;
-          continue;
-        }
-      }
+      const start = relocate(it,p);
+      if (start == null) { it._orphan = true; continue; }
+      const end = start + (a.quote || it.quote).length;
+      it._relocated = start !== a.start;
       it._orphan = false;
       const r = rangeOf(start, end);
       if (!r) { it._orphan = true; continue; }
       noteRanges.push({ id: it.id, start, end, range: r });
       if (it.kind === 'ai') HL.ai.add(r);
+      else if (it.highlight === false && it.note) HL.memo.add(r);
       else HL.note.add(r);
     }
     if (state.activeNote) {
-      const it = state.notes.find((x) => x.id === state.activeNote);
-      if (it && !it._orphan) {
-        const r = rangeOf(it.anchor.start, it.anchor.end);
-        if (r) HL.active.add(r);
-      }
+      const match = noteRanges.find(x => x.id === state.activeNote);
+      if (match) HL.active.add(match.range);
     }
   }
 
@@ -188,7 +212,7 @@
     if (!it) return false;
     state.activeNote = id;
     renderNotes();
-    const r = rangeOf(it.anchor.start, it.anchor.end);
+    const r = noteRanges.find(x => x.id === id)?.range;
     if (!r) return false;
     const target = r.startContainer;
     activateCourseView(target.nodeType === 1 ? target : target.parentElement);
@@ -261,7 +285,8 @@
       const on = !!mods[b.dataset.key];
       b.classList.toggle('is-done', on);
       if (!b.dataset.orig) b.dataset.orig = b.textContent;
-      b.textContent = on ? '已掌握 ✓' : '标记已掌握';
+      const caption=on ? '已掌握 ✓' : '标记已掌握';
+      if (b.textContent !== caption) { b.textContent=caption; invalidate(); }
     });
   }
 
@@ -342,6 +367,7 @@
       if (cur) delete state.progress.modules.mastered[key];
       else state.progress.modules.mastered[key] = true;
       applyMastered();
+      if (state.notes?.length) renderNotes();
       hostCall('updateProgress', { modules: state.progress.modules });
     } else if (act === 'seg') {
       ev.preventDefault();
@@ -388,6 +414,7 @@
       anchor: {
         start,
         end,
+        ...(structured ? { entry: pointAt(start)?.node.parentElement?.closest('.study-entry')?.id } : {}),
         quote: p.text.slice(start, end),
         prefix: p.text.slice(Math.max(0, start - 24), start),
         suffix: p.text.slice(end, end + 24),
@@ -518,6 +545,15 @@
 
   function activateCourseView(element) {
     if (!element) return;
+    if (structured) {
+      for (let parent = element; parent; parent = parent.parentElement) {
+        if (parent.matches('details')) parent.open = true;
+        if (parent.matches('.dual > .exam,.dual > .teach')) {
+          const selector = parent.matches('.exam') ? '.q-e' : '.q-t';
+          parent.parentElement.querySelector(':scope > ' + selector).checked = true;
+        }
+      }
+    }
     const view = element.closest('[data-course-view]');
     if (!view) return;
     const wasHidden = view.hidden;
@@ -685,6 +721,34 @@
       });
       return out;
     },
+    noteAtRange(start,end) {
+      return noteRanges.find(x => x.start === start && x.end === end &&
+        state.notes.find(n => n.id === x.id)?.kind !== 'ai')?.id;
+    },
+    readingPoint() {
+      if (!structured) return null;
+      const entry = doc.elementFromPoint(window.innerWidth/2, 72)?.closest('.study-entry');
+      if (!entry) return null;
+      return {
+        entry: entry.id, offset: Math.round(-entry.getBoundingClientRect().top),
+        exam: [...entry.querySelectorAll('.q-e:checked')].map(node => node.id),
+        opened: [...entry.querySelectorAll('details')].flatMap((node,i) => node.open ? [node.id || i] : []),
+      };
+    },
+    resumePoint(point) {
+      if (!structured || !point?.entry || !Number.isFinite(point.offset)) return null;
+      const entry = doc.getElementById(point.entry);
+      if (!entry?.matches('.study-entry')) return null;
+      entry.querySelectorAll('.dual > .q-e').forEach(node => {
+        if (point.exam?.includes?.(node.id)) node.checked = true;
+        else node.parentElement.querySelector(':scope > .q-t').checked = true;
+      });
+      entry.querySelectorAll('details').forEach((node,i) => {
+        node.open = !!point.opened?.includes?.(node.id || i);
+      });
+      const box = entry.getBoundingClientRect();
+      return Math.max(0,window.scrollY + box.top + Math.min(point.offset,Math.max(0,box.height-48)));
+    },
     scrollTop() { return window.scrollY; },
     scrollMax() { return Math.max(0, doc.documentElement.scrollHeight - window.innerHeight); },
     scrollToY(y) { window.scrollTo({ top: y || 0 }); },
@@ -732,6 +796,7 @@
       if (i < 0) return false;
       const r = rangeOf(i, i + query.length);
       if (!r) return false;
+      activateCourseView(r.startContainer.parentElement);
       const sel = window.getSelection();
       sel.removeAllRanges();
       sel.addRange(r);
@@ -752,6 +817,14 @@
     applyMastered();
 
     doc.addEventListener('click', onAction, true);
+    if (structured) doc.addEventListener('click', event => {
+      const link = event.target.closest('a[href^="#"]');
+      const target = link && doc.getElementById(link.hash.slice(1));
+      if (!target || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      activateCourseView(target);
+      target.scrollIntoView({ block: 'start' });
+    });
     doc.addEventListener('pointermove', trackNoteHover, { passive: true });
     doc.documentElement.addEventListener('pointerleave', clearNoteHover);
     doc.addEventListener('pointerdown', clearNoteHover, true);

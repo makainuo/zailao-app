@@ -1,0 +1,183 @@
+{
+ "manifest": {
+  "id": "panes-demo",
+  "version": "1.0.0",
+  "title": "排版样例",
+  "subtitle": "虚构数据 · 仅用于测试导航和表格",
+  "accent": "#226783"
+ },
+ "content": {
+  "schema": "fuyan/content@1",
+  "panes": [
+   {
+    "id": "disease",
+    "title": "按疾病"
+   },
+   {
+    "id": "chapters",
+    "title": "按章节"
+   },
+   {
+    "id": "tests",
+    "title": "试验对照"
+   },
+   {
+    "id": "quick",
+    "title": "数值速查"
+   },
+   {
+    "id": "differential",
+    "title": "鉴别诊断"
+   }
+  ],
+  "groups": {
+   "section-disease": {
+    "pane": "disease",
+    "title": "疾病专题",
+    "ids": [
+     "entry-disease"
+    ],
+    "direct": true
+   },
+   "section-chapters": {
+    "pane": "chapters",
+    "title": "课程导读",
+    "ids": [
+     "entry-chapters"
+    ],
+    "direct": true
+   },
+   "section-tests": {
+    "pane": "tests",
+    "title": "功能试验对照",
+    "ids": [
+     "entry-tests"
+    ],
+    "direct": true
+   },
+   "section-quick": {
+    "pane": "quick",
+    "title": "数值速查",
+    "ids": [
+     "entry-quick"
+    ],
+    "direct": true
+   },
+   "section-differential": {
+    "pane": "differential",
+    "title": "鉴别诊断",
+    "ids": [
+     "entry-differential"
+    ],
+    "direct": true
+   }
+  },
+  "blocks": {
+   "entry-disease": {
+    "title": "疾病专题",
+    "masterKey": "demo-disease",
+    "c": [
+     {
+      "k": "p",
+      "t": "以下为排版用虚构数据，不作为医学依据。"
+     },
+     {
+      "k": "jump",
+      "id": "entry-tests",
+      "t": "查看试验对照表"
+     }
+    ]
+   },
+   "entry-chapters": {
+    "title": "课程导读",
+    "masterKey": "demo-chapters",
+    "c": [
+     {
+      "k": "p",
+      "t": "以下为排版用虚构数据，不作为医学依据。"
+     },
+     {
+      "k": "jump",
+      "id": "entry-tests",
+      "t": "查看试验对照表"
+     }
+    ]
+   },
+   "entry-tests": {
+    "title": "功能试验对照",
+    "masterKey": "demo-tests",
+    "c": [
+     {
+      "k": "p",
+      "t": "以下为排版用虚构数据，不作为医学依据。"
+     },
+     {
+      "k": "table",
+      "t": "试验条件与读数",
+      "columns": [
+       "项目",
+       "准备条件",
+       "采样时点",
+       "示例读数",
+       "备注"
+      ],
+      "rows": [
+       [
+        "甲试验",
+        "条件 A",
+        "0 min\n30 min",
+        "3.2 → 5.1",
+        "同一单位，比较前后变化"
+       ],
+       [
+        "乙试验",
+        "条件 B",
+        "60 min",
+        "≤ 4.6",
+        "第二次采样前核对时间"
+       ],
+       [
+        "丙试验",
+        "条件 C",
+        "120 min",
+        "7.0–8.5",
+        "分组复核"
+       ]
+      ]
+     }
+    ]
+   },
+   "entry-quick": {
+    "title": "数值速查",
+    "masterKey": "demo-quick",
+    "c": [
+     {
+      "k": "p",
+      "t": "以下为排版用虚构数据，不作为医学依据。"
+     },
+     {
+      "k": "jump",
+      "id": "entry-tests",
+      "t": "查看试验对照表"
+     }
+    ]
+   },
+   "entry-differential": {
+    "title": "鉴别诊断",
+    "masterKey": "demo-differential",
+    "c": [
+     {
+      "k": "p",
+      "t": "以下为排版用虚构数据，不作为医学依据。"
+     },
+     {
+      "k": "jump",
+      "id": "entry-tests",
+      "t": "查看试验对照表"
+     }
+    ]
+   }
+  }
+ },
+ "questions": []
+}
