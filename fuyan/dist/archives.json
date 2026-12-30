@@ -1,6 +1,6 @@
 {
  "schema": "fuyan/catalog@1",
- "updatedAt": "2026-12-22",
+ "updatedAt": "2026-12-30",
  "archives": [
   {
    "id": "infectious",
@@ -67,6 +67,17 @@
    "size": 802902,
    "updatedAt": "2026-12-22",
    "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/neurology-2.3.0.zip"
+  },
+  {
+   "id": "endocrine",
+   "title": "内分泌系统",
+   "subtitle": "整合复习讲义 · 15 专题 · 180 题（自主整理版）",
+   "version": "1.0.0",
+   "accent": "#A47023",
+   "notes": "13 份课件 · 15 专题 · 30 名解 · 21 简答 · 14 病例 · 95 单选 · 20 多选。按课件与指南自主整理，老师尚未划重点。",
+   "size": 124219,
+   "updatedAt": "2026-12-30",
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/endocrine-1.0.0.zip"
   }
  ]
 }
