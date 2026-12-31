@@ -71,13 +71,13 @@
   {
    "id": "endocrine",
    "title": "内分泌系统",
-   "subtitle": "零基础「带我搞懂」＋ 考场精炼「考场怎么写」＋ 128 题全题型题库",
-   "version": "2.0.0",
+   "subtitle": "零基础「带我搞懂」＋ 考场精炼「考场怎么写」＋ A/B 卷双路径病例 ＋ 150 题全题库",
+   "version": "2.1.0",
    "accent": "#A47023",
-   "notes": "对照期末重点彻底重构：5 大底层急救原理（含 3 张原理图）· 3 套 30 分 DKA 病例实战 · 10 简答 · 15 英文名解 · 16 系统精讲 · 70 非病例单选 + 30 多选 + 28 主观自测。",
-   "size": 910102,
+   "notes": "结合课代表划重点原录音补完：新增 A/B 卷另一半 30 分病例「2 型糖尿病综合诊治与管理」(C04)；补齐 6 个大标题英文名解(共 21 题)；新增嗜铬细胞瘤、高钾/高钙低钙/甲旁亢、垂体与肾上腺外科及甲状腺/甲旁腺核医学客观题快扫与 15 道非病例单选（全库 150 题）。",
+   "size": 936078,
    "updatedAt": "2026-12-31",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/endocrine-2.0.0.zip"
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/endocrine-2.1.0.zip"
   }
  ]
 }
