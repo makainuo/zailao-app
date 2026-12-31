@@ -1,6 +1,6 @@
 {
  "schema": "fuyan/catalog@1",
- "updatedAt": "2026-12-30",
+ "updatedAt": "2026-12-31",
  "archives": [
   {
    "id": "infectious",
@@ -71,13 +71,13 @@
   {
    "id": "endocrine",
    "title": "内分泌系统",
-   "subtitle": "整合复习讲义 · 15 专题 · 180 题（自主整理版）",
-   "version": "1.0.0",
+   "subtitle": "零基础「带我搞懂」＋ 考场精炼「考场怎么写」＋ 128 题全题型题库",
+   "version": "2.0.0",
    "accent": "#A47023",
-   "notes": "13 份课件 · 15 专题 · 30 名解 · 21 简答 · 14 病例 · 95 单选 · 20 多选。按课件与指南自主整理，老师尚未划重点。",
-   "size": 124219,
-   "updatedAt": "2026-12-30",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/endocrine-1.0.0.zip"
+   "notes": "对照期末重点彻底重构：5 大底层急救原理（含 3 张原理图）· 3 套 30 分 DKA 病例实战 · 10 简答 · 15 英文名解 · 16 系统精讲 · 70 非病例单选 + 30 多选 + 28 主观自测。",
+   "size": 910102,
+   "updatedAt": "2026-12-31",
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/endocrine-2.0.0.zip"
   }
  ]
 }
