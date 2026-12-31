@@ -22,7 +22,7 @@ final class AnswerSwitch extends FrameLayout implements ViewTreeObserver.OnPreDr
         FrameLayout track=new FrameLayout(a);
         track.setBackground(a.round(a.surface,24));a.pad(track,4,4);
         addView(track,F,W);
-        lens=new View(a);track.addView(lens,new FrameLayout.LayoutParams(1,F));
+        lens=new View(a);track.addView(lens,new FrameLayout.LayoutParams(1,1));
         choices=a.layout(true);track.addView(choices,F,W);
         for(int i=0;i<2;i++){
             String title=compact?(i==0?"简洁版":"详细版"):(i==0?"帮我理解":"考场背诵");
@@ -63,7 +63,9 @@ final class AnswerSwitch extends FrameLayout implements ViewTreeObserver.OnPreDr
     void align(boolean animate){
         View target=choices.getChildAt(selected);
         lens.animate().cancel();
-        if(lens.getLayoutParams().width!=target.getWidth()){
+        // The moving fill follows the tab itself, never an expanding ancestor.
+        if(lens.getLayoutParams().width!=target.getWidth()||lens.getLayoutParams().height!=target.getHeight()){
+            lens.getLayoutParams().height=target.getHeight();
             lens.getLayoutParams().width=target.getWidth();lens.requestLayout();
         }
         if(!animate){lens.setTranslationX(target.getLeft());return;}

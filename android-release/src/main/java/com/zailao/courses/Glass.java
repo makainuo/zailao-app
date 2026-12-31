@@ -85,7 +85,7 @@ class Glass extends FrameLayout {
             public void getOutline(View v,Outline o){bounds();o.setRoundRect((int)aperture.left,(int)aperture.top,(int)aperture.right,(int)aperture.bottom,corner);o.setAlpha(.22f);}
         });}
     }
-    void setAlphaLevel(float f){level=f;invalidate();}
+    void setAlphaLevel(float f){level=MotionKit.clamp(f);invalidate();}
     int mix(int i,int j,int k){
         return Color.rgb((Color.red(i)+2*Color.red(j)+Color.red(k))/4,(Color.green(i)+2*Color.green(j)+Color.green(k))/4,(Color.blue(i)+2*Color.blue(j)+Color.blue(k))/4);
     }

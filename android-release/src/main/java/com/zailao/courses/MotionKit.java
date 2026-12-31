@@ -107,6 +107,13 @@ final class MotionKit {
         final MainActivity a;
         ValueAnimator resize;
         Panel(MainActivity a){super(a);this.a=a;setOrientation(VERTICAL);}
+        @Override protected void onMeasure(int width,int height){
+            // Animate the clipping boundary. Keep the natural layout of nested switches and text.
+            if(getLayoutParams().height>=0 && MeasureSpec.getMode(height)==MeasureSpec.EXACTLY){
+                super.onMeasure(width,MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
+                setMeasuredDimension(getMeasuredWidthAndState(),MeasureSpec.getSize(height));
+            }else super.onMeasure(width,height);
+        }
         void change(boolean show,Runnable populate){
             if(resize!=null){resize.removeAllListeners();resize.cancel();resize=null;}
             int from=getVisibility()==GONE?0:getHeight();

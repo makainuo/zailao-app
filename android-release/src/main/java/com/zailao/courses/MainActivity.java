@@ -518,6 +518,8 @@ public class MainActivity extends Activity {
             stage.addView(water,new FrameLayout.LayoutParams(F,dp(207)+upper));
         }
         scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);
+        // Edge stretch moves text independently of the glass toolbar's sampled backdrop.
+        if(blocks.has(cur.id))scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         body=layout(false);scroll.addView(body,F,W);stage.addView(scroll,F,F);
         if(cur.restoreSearch)root.post(()->{if(cur.restoreSearch&&overlay==null)search();});
         if(tablet!=null)tablet.mount();
@@ -883,7 +885,8 @@ public class MainActivity extends Activity {
         learning.position(id,cur.offset);
         pref.edit().putString("last",id).putString("last:"+item.optString("course"),id).apply();
         line(body,item.optString("title"),bodySize+5,ink,true,12).setLineSpacing(dp(3),1.12f);
-        render(body,item.optJSONArray("c"));
+        JSONArray nodes=item.optJSONArray("c");
+        if(!SelfTest.render(this,body,nodes))render(body,nodes);
         JSONArray related=item.optJSONArray("questions");
         if(related!=null&&related.length()>0)place(body,button("练一练  ·  "+related.length()+" 题",false,()->{
             Page quiz=new Page("test");Set<String> keys=new HashSet<>();
@@ -1139,7 +1142,7 @@ public class MainActivity extends Activity {
             String zh=NativeImport.empty(option,"zh")?"":option.optString("zh");
             String en=NativeImport.empty(option,"en")?"":option.optString("en");
             String words=zh.isEmpty()?en:en.isEmpty()||zh.equals(en)?zh:zh+"\n"+en;
-            QuizChoice choice=new QuizChoice(this,(char)(65+i)+"    "+words,multi);
+            QuizChoice choice=new QuizChoice(this,i,words,multi);
             choices.add(choice);place(body,choice.label,11);
             choice.update(cur.choices.contains(i),cur.answered,correct.contains(i),false);
             if(!cur.answered)press(choice.label,()->{
