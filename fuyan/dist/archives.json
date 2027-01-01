@@ -1,6 +1,6 @@
 {
  "schema": "fuyan/catalog@1",
- "updatedAt": "2026-12-31",
+ "updatedAt": "2027-01-01",
  "archives": [
   {
    "id": "infectious",
@@ -71,13 +71,13 @@
   {
    "id": "endocrine",
    "title": "内分泌系统",
-   "subtitle": "零基础「带我搞懂」＋ 考场精炼「考场怎么写」＋ A/B 卷双路径病例 ＋ 150 题全题库",
-   "version": "2.1.0",
+   "subtitle": "零基础「带我搞懂」＋ 考场精炼「考场怎么写」＋ A/B 卷双路径病例 ＋ 151 题全题库",
+   "version": "2.1.1",
    "accent": "#A47023",
-   "notes": "结合课代表划重点原录音补完：新增 A/B 卷另一半 30 分病例「2 型糖尿病综合诊治与管理」(C04)；补齐 6 个大标题英文名解(共 21 题)；新增嗜铬细胞瘤、高钾/高钙低钙/甲旁亢、垂体与肾上腺外科及甲状腺/甲旁腺核医学客观题快扫与 15 道非病例单选（全库 150 题）。",
-   "size": 936078,
-   "updatedAt": "2026-12-31",
-   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/endocrine-2.1.0.zip"
+   "notes": "结合逐秒录音依据微调校准：补入「Q11 甲减常见病因分类与治疗原则」并修正甲减范围表述；显式对齐病例分析通用五步框架（诊断及依据→鉴别→检查→处置→注意事项）；补齐 Hyperthyroidism、Hypoglycemia 与 Anterior hypopituitarism 英文大标题认读（全库 151 题）。",
+   "size": 939201,
+   "updatedAt": "2027-01-01",
+   "url": "https://cdn.jsdelivr.net/gh/makainuo/zailao-app@master/fuyan/dist/endocrine-2.1.1.zip"
   }
  ]
 }
